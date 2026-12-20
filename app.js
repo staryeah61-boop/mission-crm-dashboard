@@ -18,6 +18,17 @@
     }
   }
 
+  // ---------- 관리자 페이지 링크 (개인정보는 /admin에서만, 로그인 필요) ----------
+  const adminUrl = (params, section) => {
+    const q = new URLSearchParams(Object.entries(params || {}).filter(([, v]) => v)).toString();
+    return `/admin${q ? `?${q}` : ''}#${section}`;
+  };
+  function adminLink(href, label) {
+    const a = document.createElement('a'); a.className = 'admin-link'; a.href = href;
+    a.textContent = `${label} (관리자 로그인) →`;
+    return a;
+  }
+
   // ---------- 포맷 ----------
   const fmtInt = n => Math.round(n).toLocaleString('ko-KR');
   const fmtPct = (n, d = 1) => `${(n * 100).toFixed(d)}%`;
@@ -143,7 +154,7 @@
   function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)); const m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
 
   // 가로 막대 차트 (계열 1~2개)
-  function hBarChart(container, { rows, series, max, ref, fmt, labelW = 104, tipFn }) {
+  function hBarChart(container, { rows, series, max, ref, fmt, labelW = 104, tipFn, onClick }) {
     container.replaceChildren();
     const W = Math.max(container.clientWidth, 280);
     const barH = series.length === 1 ? 20 : 12, inner = series.length === 1 ? 0 : 2, rowGap = 14;
@@ -163,8 +174,13 @@
         el('path', { d: hBarPath(x0, by, sx(v) - x0, barH), class: `mark-${j + 1}` }, g);
         text(g, sx(v) + 6, by + barH / 2 + 4, fmt(v), { class: series.length === 1 ? 'value' : 'value' });
       });
-      const hit = el('rect', { x: 0, y: y - rowGap / 2, width: W, height: rowH + rowGap, class: 'hit', tabindex: 0,
-        'aria-label': `${r.label}: ${series.map(s => `${s.name} ${fmt(s.value(r))}`).join(', ')}` }, g);
+      const hit = el('rect', { x: 0, y: y - rowGap / 2, width: W, height: rowH + rowGap, class: onClick ? 'hit clickable' : 'hit', tabindex: 0,
+        role: onClick ? 'link' : 'img',
+        'aria-label': `${r.label}: ${series.map(s => `${s.name} ${fmt(s.value(r))}`).join(', ')}${onClick ? '. 누르면 고객 명단(관리자)' : ''}` }, g);
+      if (onClick) {
+        hit.addEventListener('click', () => onClick(r));
+        hit.addEventListener('keydown', e => { if (e.key === 'Enter') onClick(r); });
+      }
       const on = e => { const t = tipFn(r); showTip(e, t.title, t.rows, t.extra); };
       hit.addEventListener('pointermove', on); hit.addEventListener('focus', on);
       hit.addEventListener('pointerleave', hideTip); hit.addEventListener('blur', hideTip);
@@ -230,7 +246,12 @@
     const tb = t.createTBody();
     for (const r of rows) {
       const row = tb.insertRow();
-      r.forEach((v, i) => { const td = row.insertCell(); if (v && typeof v === 'object') { td.textContent = v.text; td.className = v.cls || ''; } else td.textContent = v; if (numCols.includes(i)) td.classList.add('num'); });
+      r.forEach((v, i) => {
+        const td = row.insertCell();
+        if (v && typeof v === 'object' && v.href) { const a = document.createElement('a'); a.href = v.href; a.textContent = v.text; a.className = 'admin-link'; a.style.marginTop = 0; td.append(a); }
+        else if (v && typeof v === 'object') { td.textContent = v.text; td.className = v.cls || ''; } else td.textContent = v;
+        if (numCols.includes(i)) td.classList.add('num');
+      });
     }
     container.replaceChildren(t);
   }
@@ -252,7 +273,9 @@
       const a = document.createElement('p'); a.className = 'kpi-label'; a.textContent = l;
       const b = document.createElement('p'); b.className = 'kpi-value'; b.textContent = v;
       const c = document.createElement('p'); c.className = 'kpi-note'; c.textContent = n;
-      d.append(a, b, c); return d;
+      d.append(a, b, c);
+      if (l === '고객 수') d.append(adminLink(adminUrl({}, 'sec-cust'), '고객 명단 보기'));
+      return d;
     }));
   }
 
@@ -275,6 +298,7 @@
         find: `리드 1건을 얻는 비용이 블로그는 ${fmtWon(blogCpl.first)} → ${fmtWon(blogCpl.last)}(${pctChg(blogCpl.change)})로 올랐고, 포털검색광고는 ${fmtWon(portal.first)} → ${fmtWon(portal.last)}(${pctChg(portal.change)})로 내렸습니다.`,
         evidence: `비교 기간: ${M.adPeriod.first} vs ${M.adPeriod.last}. 블로그 유입 고객의 계약 전환율은 ${fmtPct(blog.rate)}(${fmtInt(blog.n)}명)로 나머지 고객 ${fmtPct(o.c / o.n)}보다 낮지만, 이 차이는 통계적으로 확실하지 않아 제안의 근거로는 리드당 비용만 사용했습니다.`,
         action: `블로그 월 광고비의 20%(약 ${fmtInt(shift)}만원)를 포털검색광고로 옮겨 3개월 시험합니다.`,
+        link: [adminUrl({ lead: '블로그' }, 'sec-cust'), '블로그 유입 고객 명단'],
         impact: `마지막 6개월 리드당 비용 그대로라면 같은 예산으로 리드가 월 약 ${gain.toFixed(1)}건 더 생깁니다. 측정 지표: 채널별 월 리드당 비용, 리드→계약 전환율(3개월 후).`,
       });
     }
@@ -287,6 +311,7 @@
       find: `매물 마스터에는 ‘계약완료’가 아닌데 유효 계약(완료·진행중)이 있는 세대가 ${fmtInt(R.notSoldButContract)}개입니다. 반대로 ${fmtInt(R.multiUnits)}개 세대에는 유효 계약이 2건 이상(${fmtInt(R.multiContracts)}건) 걸려 있습니다.`,
       evidence: `분양률이 마스터 기준 ${fmtPct(masterRate)}, 계약 기준 ${fmtPct(R.contractRate)}로 ${pp(R.contractRate - masterRate)} 차이 납니다.${t59b ? ` 예: 59B는 마스터 기준 분양률이 ${fmtPct(t59b.rate)}로 가장 낮아 ‘안 팔리는 타입’으로 보이지만, 계약 데이터로는 ${t59b.n}세대 중 ${t59b.withValid}세대에 유효 계약이 있습니다.` : ''}`,
       action: `① /admin의 ‘유효 계약이 여러 건인 세대’ 목록으로 이중 계약·해지 누락을 정리하고, ② 매물 상태를 계약 데이터에서 자동으로 갱신하도록 바꿉니다. 정리 전까지는 타입별 할인·판촉 결정에 마스터 분양률을 쓰지 않습니다.`,
+      link: [adminUrl({}, 'sec-unit'), '유효 계약이 여러 건인 세대 목록'],
       impact: `이중 계약 세대 ${fmtInt(R.multiUnits)}개를 정리하지 않으면 잔여 세대 수와 분양률이 계속 잘못 보고됩니다. 측정 지표: 마스터-계약 불일치 세대 수(목표 0), 유효 계약 2건 이상 세대 수(목표 0).`,
     });
 
@@ -304,6 +329,7 @@
         find: `상담에서 한 번이라도 ‘계약희망’으로 기록된 고객의 계약 전환율은 ${fmtPct(wc / w.length)}(${fmtInt(w.length)}명)로, 그렇지 않은 고객 ${fmtPct(nwc / nw.length)}(${fmtInt(nw.length)}명)과 차이가 없습니다(${fmtP(pWish)}). VIP(${fmtPct(vip.rate)})는 오히려 신규(${fmtPct(newbie.rate)})보다 낮습니다.`,
         evidence: `등급별 전환율: ${M.grade.map(g => `${g.label} ${fmtPct(g.rate)}`).join(' · ')}. 등급·상담 결과가 계약 가능성을 반영한다면 높은 등급, ‘계약희망’ 고객의 전환율이 뚜렷하게 높아야 합니다.`,
         action: `VIP 미계약 고객 ${fmtInt(vipLeft)}명을 무작위로 반씩 나눠 절반에게만 전담 재상담을 3개월 진행하고 전환율을 비교합니다. 동시에 ‘계약희망’ 기록 기준(예: 청약 서류 요청 여부)을 정해 상담팀에 공유합니다.`,
+        link: [adminUrl({ grade: 'VIP', contract: 'no' }, 'sec-cust'), `VIP 미계약 고객 ${fmtInt(vipLeft)}명 명단`],
         impact: `VIP 전환율이 전체 평균(${fmtPct(M.conv)})까지 오르면 계약 약 ${fmtInt(toAvg)}건, 평균 계약가 ${fmtEok(M.avgPrice)} 기준 약 ${fmtEok(toAvg * M.avgPrice)}이 늘어납니다. 측정 지표: 실험군·대조군 계약 전환율.`,
       });
     }
@@ -321,6 +347,7 @@
         const p = document.createElement('p'); p.textContent = body;
         s.append(l, p); c.append(s);
       }
+      if (it.link) c.append(adminLink(...it.link));
       return c;
     }));
   }
@@ -331,11 +358,11 @@
     lineChart($('c-month-cont'), { points: M.monthly.map(m => ({ label: m.month, v: m.cont })), name: '계약', fmtTick: v => fmtInt(v) });
 
     const segTip = (r, unit) => ({ title: r.label, rows: [{ value: fmtPct(r.rate), name: '계약 전환율', color: cssVar('--series-1') }],
-      extra: [`${unit} ${fmtInt(r.n)}명 중 계약 ${fmtInt(r.contracted)}명`] });
+      extra: [`${unit} ${fmtInt(r.n)}명 중 계약 ${fmtInt(r.contracted)}명`, '누르면 이 고객 명단 보기 (관리자)'] });
     hBarChart($('c-lead'), { rows: M.lead, series: [{ name: '전환율', value: r => r.rate }], max: 0.6, ref: { value: M.conv, label: '전체 평균' },
-      fmt: v => fmtPct(v), tipFn: r => segTip(r, '고객') });
+      fmt: v => fmtPct(v), tipFn: r => segTip(r, '고객'), onClick: r => { location.href = adminUrl({ lead: r.label }, 'sec-cust'); } });
     hBarChart($('c-grade'), { rows: M.grade, series: [{ name: '전환율', value: r => r.rate }], max: 0.6, ref: { value: M.conv, label: '전체 평균' },
-      fmt: v => fmtPct(v), tipFn: r => segTip(r, '고객') });
+      fmt: v => fmtPct(v), tipFn: r => segTip(r, '고객'), onClick: r => { location.href = adminUrl({ grade: r.label }, 'sec-cust'); } });
 
     const legend = $('l-cpl'); legend.replaceChildren();
     [[`처음 6개월 (${M.adPeriod.first})`, '--series-1'], [`마지막 6개월 (${M.adPeriod.last})`, '--series-2']].forEach(([n, v]) => {
@@ -361,8 +388,8 @@
 
   function renderTables(M) {
     table($('t-month'), ['월', '상담 건수', '계약 건수'], M.monthly.map(m => [m.month, fmtInt(m.cons), fmtInt(m.cont)]), [1, 2]);
-    table($('t-lead'), ['유입경로', '고객', '계약 고객', '전환율'], M.lead.map(r => [r.label, fmtInt(r.n), fmtInt(r.contracted), fmtPct(r.rate)]), [1, 2, 3]);
-    table($('t-grade'), ['등급', '고객', '계약 고객', '전환율'], M.grade.map(r => [r.label, fmtInt(r.n), fmtInt(r.contracted), fmtPct(r.rate)]), [1, 2, 3]);
+    table($('t-lead'), ['유입경로', '고객', '계약 고객', '전환율', '명단(관리자)'], M.lead.map(r => [r.label, fmtInt(r.n), fmtInt(r.contracted), fmtPct(r.rate), { text: '보기', href: adminUrl({ lead: r.label }, 'sec-cust') }]), [1, 2, 3]);
+    table($('t-grade'), ['등급', '고객', '계약 고객', '전환율', '명단(관리자)'], M.grade.map(r => [r.label, fmtInt(r.n), fmtInt(r.contracted), fmtPct(r.rate), { text: '보기', href: adminUrl({ grade: r.label }, 'sec-cust') }]), [1, 2, 3]);
     table($('t-cpl'), ['채널', '처음 6개월', '마지막 6개월', '변화', '24개월 광고비', '24개월 리드'],
       M.cpl.map(r => [r.label, fmtWon(r.first), fmtWon(r.last), `${r.change > 0 ? '+' : ''}${(r.change * 100).toFixed(0)}%`, fmtEok(r.spend), fmtInt(r.leads)]), [1, 2, 3, 4, 5]);
     table($('t-type'), ['타입', '세대', '마스터 계약완료', '마스터 분양률', '유효 계약 세대', '계약 기준 분양률'],

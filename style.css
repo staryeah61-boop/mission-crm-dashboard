@@ -184,3 +184,12 @@ td { white-space: pre-line; vertical-align: top; }
 .doc-body blockquote { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--series-1); background: var(--surface-1); color: var(--text-secondary); }
 .doc-body code { background: var(--grid); border-radius: 4px; padding: 1px 4px; }
 @media (max-width: 560px) { .toc ol { columns: 1; } }
+
+.filter-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--series-1-wash); font-size: 13px; }
+.filter-bar a { color: var(--series-1); }
+.admin-link { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--series-1); text-decoration: none; }
+.admin-link:hover, .admin-link:focus-visible { text-decoration: underline; }
+.chart .hit.clickable { cursor: pointer; }
+.filter-bar[hidden] { display: none; }
+.head-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+@media (max-width: 560px) { .head-right { align-items: flex-start; } }

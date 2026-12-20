@@ -54,15 +54,31 @@
       D.excluded.map(c => [c.consult_id, { text: c.exclude_reason, cls: 'flag' }, c.customer_id, c.unit_id, c.consult_date, c.consultant, c.outcome]));
 
     // 5) 고객 연락처 + 검색
+    // 대시보드에서 넘어온 필터: ?grade=VIP, ?lead=블로그, ?contract=no|yes, ?q=검색어
+    const contracted = new Set(active.map(c => c.customer_id));
+    const P = new URLSearchParams(location.search);
+    const F = { grade: P.get('grade'), lead: P.get('lead'), contract: P.get('contract') };
+    const fLabels = [F.grade && `등급: ${F.grade}`, F.lead && `유입경로: ${F.lead}`, F.contract === 'no' && '유효 계약 없음', F.contract === 'yes' && '유효 계약 있음'].filter(Boolean);
+    if (fLabels.length) {
+      const bar = $('cust-filter'); bar.hidden = false;
+      const t = document.createElement('span'); t.textContent = `대시보드에서 선택한 조건 — ${fLabels.join(' · ')}`;
+      const a = document.createElement('a'); a.href = '/admin#sec-cust'; a.textContent = '조건 해제';
+      bar.replaceChildren(t, a);
+    }
     const drawCustomers = q => {
       const s = q.trim().toLowerCase();
-      const rows = D.customers.filter(c => !s || [c.customer_id, c.name, c.phone, c.email].some(v => (v || '').toLowerCase().includes(s)));
+      const rows = D.customers.filter(c =>
+        (!F.grade || c.grade === F.grade) && (!F.lead || c.lead_source === F.lead) &&
+        (F.contract !== 'no' || !contracted.has(c.customer_id)) && (F.contract !== 'yes' || contracted.has(c.customer_id)) &&
+        (!s || [c.customer_id, c.name, c.phone, c.email].some(v => (v || '').toLowerCase().includes(s))));
       $('cust-count').textContent = `${fmtInt(rows.length)}명 / 전체 ${fmtInt(D.customers.length)}명`;
-      table($('t-cust'), ['고객 ID', '이름', '전화번호', '이메일', '등급', '유입경로', '지역', '상태'],
-        rows.map(c => [c.customer_id, c.name, c.phone || { text: '(없음)', cls: 'muted' }, c.email || { text: '(없음)', cls: 'muted' }, c.grade, c.lead_source, c.region, c.status]));
+      table($('t-cust'), ['고객 ID', '이름', '전화번호', '이메일', '등급', '유입경로', '지역', '유효 계약', '상태'],
+        rows.map(c => [c.customer_id, c.name, c.phone || { text: '(없음)', cls: 'muted' }, c.email || { text: '(없음)', cls: 'muted' }, c.grade, c.lead_source, c.region,
+          contracted.has(c.customer_id) ? '있음' : { text: '없음', cls: 'muted' }, c.status]));
     };
+    $('q').value = P.get('q') || '';
     $('q').addEventListener('input', e => drawCustomers(e.target.value));
-    drawCustomers('');
+    drawCustomers($('q').value);
 
     // 요약 타일
     const tiles = [
@@ -91,6 +107,8 @@
       render(D);
       $('status').hidden = true; $('app').hidden = false;
       $('loaded-at').textContent = `(불러온 시각 ${new Date(D.fetchedAt).toLocaleString('ko-KR')})`;
+      // 데이터를 그린 뒤 주소의 #위치(예: #sec-cust)로 이동
+      if (location.hash) { const t = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t) t.scrollIntoView(); }
     } catch (e) {
       const s = $('status'); s.textContent = `데이터를 불러오지 못했습니다: ${e.message}`; s.classList.add('error');
     }
