@@ -151,7 +151,7 @@ td { white-space: pre-line; vertical-align: top; }
 .search input { flex: 1; max-width: 360px; padding: 8px 10px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); font: inherit; }
 
 /* Data quality summary (dashboard) */
-.dq-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.dq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
 .dq .kpi-value { margin: 4px 0 2px; font-size: 22px; font-weight: 600; }
 .insight .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .chip { font-size: 12px; border-radius: 999px; padding: 2px 8px; border: 1px solid var(--border); color: var(--text-secondary); }

@@ -57,8 +57,9 @@
     // 대시보드에서 넘어온 필터: ?grade=VIP, ?lead=블로그, ?contract=no|yes, ?q=검색어
     const contracted = new Set(active.map(c => c.customer_id));
     const P = new URLSearchParams(location.search);
-    const F = { grade: P.get('grade'), lead: P.get('lead'), contract: P.get('contract') };
-    const fLabels = [F.grade && `등급: ${F.grade}`, F.lead && `가입 경로: ${F.lead}`, F.contract === 'no' && '유효 계약 없음', F.contract === 'yes' && '유효 계약 있음'].filter(Boolean);
+    const F = { grade: P.get('grade'), lead: P.get('lead'), contract: P.get('contract'), wish: P.get('wish') };
+    const CS = D.consultSummary || {};
+    const fLabels = [F.grade && `등급: ${F.grade}`, F.lead && `가입 경로: ${F.lead}`, F.contract === 'no' && '유효 계약 없음', F.contract === 'yes' && '유효 계약 있음', F.wish === 'yes' && '상담에서 ‘계약희망’ (마지막 상담이 오래된 순)'].filter(Boolean);
     if (fLabels.length) {
       const bar = $('cust-filter'); bar.hidden = false;
       const t = document.createElement('span'); t.textContent = `대시보드에서 선택한 조건 — ${fLabels.join(' · ')}`;
@@ -67,14 +68,16 @@
     }
     const drawCustomers = q => {
       const s = q.trim().toLowerCase();
-      const rows = D.customers.filter(c =>
+      let rows = D.customers.filter(c =>
+        (F.wish !== 'yes' || (CS[c.customer_id] || {}).wish) &&
         (!F.grade || c.grade === F.grade) && (!F.lead || c.lead_source === F.lead) &&
         (F.contract !== 'no' || !contracted.has(c.customer_id)) && (F.contract !== 'yes' || contracted.has(c.customer_id)) &&
         (!s || [c.customer_id, c.name, c.phone, c.email].some(v => (v || '').toLowerCase().includes(s))));
+      if (F.wish === 'yes') rows = [...rows].sort((a, b) => ((CS[a.customer_id] || {}).last || '').localeCompare((CS[b.customer_id] || {}).last || ''));
       $('cust-count').textContent = `${fmtInt(rows.length)}명 / 전체 ${fmtInt(D.customers.length)}명`;
-      table($('t-cust'), ['고객 ID', '이름', '전화번호', '이메일', '등급', '가입 경로', '지역', '유효 계약', '상태'],
+      table($('t-cust'), ['고객 ID', '이름', '전화번호', '이메일', '등급', '가입 경로', '지역', '유효 계약', '마지막 상담일', '상태'],
         rows.map(c => [c.customer_id, c.name, c.phone || { text: '(없음)', cls: 'muted' }, c.email || { text: '(없음)', cls: 'muted' }, c.grade, c.lead_source, c.region,
-          contracted.has(c.customer_id) ? '있음' : { text: '없음', cls: 'muted' }, c.status]));
+          contracted.has(c.customer_id) ? '있음' : { text: '없음', cls: 'muted' }, (CS[c.customer_id] || {}).last || { text: '(상담 없음)', cls: 'muted' }, c.status]));
     };
     $('q').value = P.get('q') || '';
     $('q').addEventListener('input', e => drawCustomers(e.target.value));

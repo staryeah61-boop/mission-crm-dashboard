@@ -96,10 +96,19 @@
     };
     // 상담 결과 '계약희망'이 한 번이라도 있었던 고객
     const wished = new Set(consultations.filter(c => c.outcome === '계약희망').map(c => c.customer_id));
+    // '계약희망'을 남겼지만 아직 유효 계약이 없는 고객 + 마지막 상담 후 지난 날
+    const lastConsult = {};
+    for (const c of consultations) if (!lastConsult[c.customer_id] || c.consult_date > lastConsult[c.customer_id]) lastConsult[c.customer_id] = c.consult_date;
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const daysSince = d => Math.max(0, Math.round((today - new Date(d)) / 864e5));
+    const wishNo = customers.filter(c => wished.has(c.customer_id) && !contractedCust.has(c.customer_id))
+      .map(c => ({ id: c.customer_id, days: daysSince(lastConsult[c.customer_id]) }));
+    const buckets = [['30일 이내', 0, 30], ['31~90일', 31, 90], ['91~180일', 91, 180], ['180일 넘음', 181, Infinity]]
+      .map(([label, lo, hi]) => ({ label, n: wishNo.filter(w => w.days >= lo && w.days <= hi).length, lo }));
     const priced = valid.filter(c => c.price_10k_krw);
     const avgPrice = priced.reduce((a, c) => a + c.price_10k_krw, 0) / priced.length;
 
-    return { unitType, recon, wished, avgPrice, customers, consultations, contracts, units, valid, contractedCust, conv, doneAmount, done, cancelRate, sold,
+    return { unitType, recon, wished, wishNo, buckets, avgPrice, customers, consultations, contracts, units, valid, contractedCust, conv, doneAmount, done, cancelRate, sold,
       adSpend, adLeads, lead: segment('lead_source'), grade: segment('grade'), monthly, cpl, adPeriod, types, reps };
   }
 
@@ -256,7 +265,7 @@
       ['유효 계약', `${fmtInt(M.valid.length)}건`, `완료 ${fmtInt(M.done.length)} · 진행중 ${fmtInt(M.valid.length - M.done.length)}`],
       ['완료 계약 금액', fmtEok(M.doneAmount), `계약 ${fmtInt(M.done.length)}건 분양가 합계`],
       ['계약 해지율', fmtPct(M.cancelRate), `전체 계약 ${fmtInt(M.contracts.length)}건 중 해지 ${fmtInt(M.contracts.length - M.valid.length)}건`],
-      ['세대 분양률 (세대 현황표)', fmtPct(M.sold / M.units.length), `계약 데이터 기준 ${fmtPct(M.recon.contractRate)} — 불일치, 인사이트 2 참고`],
+      ['평균 계약 금액', fmtEok(M.avgPrice), `유효 계약 ${fmtInt(M.valid.length)}건 기준 (금액이 빈 계약 제외)`],
     ];
     $('kpi-tiles').replaceChildren(...tiles.map(([l, v, n]) => {
       const d = document.createElement('div'); d.className = 'card tile';
@@ -290,31 +299,32 @@
       });
     }
 
-    // 2) 세대 현황표 vs 계약 데이터 불일치
-    const R = M.recon, t59b = M.types.find(r => r.label === '59B'), masterRate = M.sold / M.units.length;
-    items.push({
-      title: '세대 현황표의 분양 상태가 실제 계약과 다릅니다',
-      chips: [[`${fmtInt(M.units.length)}세대 · 계약 ${fmtInt(M.contracts.length)}건 전체 대조`, 'strong']],
-      find: `분양률이 세대 현황표 기준 ${fmtPct(masterRate)}, 계약 기준 ${fmtPct(R.contractRate)}로 ${pp(R.contractRate - masterRate)} 차이 납니다.`,
-      evidence: `‘계약완료’가 아닌데 유효 계약이 있는 세대 ${fmtInt(R.notSoldButContract)}개, 유효 계약이 2건 이상 걸린 세대 ${fmtInt(R.multiUnits)}개(${fmtInt(R.multiContracts)}건).${t59b ? ` 예: 59B는 세대 현황표상 ${fmtPct(t59b.rate)}만 팔렸지만 ${t59b.withValid === t59b.n ? `${t59b.n}세대 모두` : `${t59b.n}세대 중 ${t59b.withValid}세대에`} 유효 계약이 있습니다.` : ''}`,
-      action: `① 이중 계약 ${fmtInt(R.multiUnits)}세대 정리 ② 세대 상태를 계약 데이터에 맞춰 자동 갱신 ③ 정리 전까지 현황표 분양률로 할인·판촉을 정하지 않기.`,
-      impact: `잘못된 분양률로 할인·판촉을 잘못 정하는 일을 막습니다. 측정 지표: 불일치 세대 ${fmtInt(R.notSoldButContract)} → 0, 이중 계약 세대 ${fmtInt(R.multiUnits)} → 0.`,
-      link: [adminUrl({}, 'sec-unit'), '유효 계약이 여러 건인 세대 목록'],
-    });
+    // 2) '계약희망' 고객의 후속 관리 공백
+    {
+      const W = M.wishNo, wishAll = M.customers.filter(c => M.wished.has(c.customer_id)).length;
+      const stale = W.filter(w => w.days > 90).length, ten = Math.round(W.length * 0.1);
+      items.push({
+        title: `‘계약하고 싶다’고 한 고객 ${fmtInt(W.length)}명이 아직 계약하지 않았습니다`,
+        chips: [[`상담 ${fmtInt(M.consultations.length)}건 · 계약 ${fmtInt(M.contracts.length)}건 대조`, 'strong']],
+        find: `상담에서 ‘계약희망’을 남긴 고객 ${fmtInt(wishAll)}명 중 ${fmtInt(W.length)}명(${fmtPct(W.length / wishAll)})이 아직 계약이 없습니다.`,
+        evidence: `이 중 ${fmtInt(stale)}명(${fmtPct(stale / W.length)})은 마지막 상담 후 90일 넘게 연락이 없습니다. 계약 의사를 밝힌 고객을 놓치고 있습니다.`,
+        action: `${fmtInt(W.length)}명을 마지막 상담이 오래된 순서로 다시 연락합니다. 앞으로는 ‘계약희망’ 기록 후 7일 안에 다음 상담 일정을 잡도록 규칙을 만듭니다.`,
+        impact: `이 중 10%(${fmtInt(ten)}명)만 계약해도 약 ${fmtEok(ten * M.avgPrice)}. 측정 지표: ‘계약희망’ 후 90일 안에 계약한 비율.`,
+        link: [adminUrl({ wish: 'yes', contract: 'no' }, 'sec-cust'), `다시 연락할 고객 ${fmtInt(W.length)}명 명단`],
+      });
+    }
 
-    // 3) '계약희망' 기록과 등급이 실제 계약과 연결되지 않음
-    const vip = M.grade.find(r => r.label === 'VIP');
+    // 3) 고객 등급과 실제 계약
+    const vip = M.grade.find(r => r.label === 'VIP'), top = M.grade[0];
     if (vip) {
-      const w = M.customers.filter(c => M.wished.has(c.customer_id)), nw = M.customers.filter(c => !M.wished.has(c.customer_id));
-      const rate = cs => cs.filter(c => M.contractedCust.has(c.customer_id)).length / cs.length;
       const vipLeft = vip.n - vip.contracted, toAvg = Math.max(0, Math.round(vip.n * M.conv) - vip.contracted);
       items.push({
-        title: '‘계약희망’ 기록과 고객 등급이 실제 계약과 연결되지 않습니다',
-        chips: [[`고객 ${fmtInt(M.customers.length)}명 · 상담 ${fmtInt(M.consultations.length)}건`, 'strong']],
-        find: `‘계약희망’으로 기록된 고객의 계약률 ${fmtPct(rate(w))}, 그렇지 않은 고객 ${fmtPct(rate(nw))}로 같습니다.`,
+        title: 'VIP 고객의 계약률이 등급 중 가장 낮습니다',
+        chips: [[`고객 ${fmtInt(M.customers.length)}명 전체`, 'strong']],
+        find: `VIP 계약률은 ${fmtPct(vip.rate)}(${fmtInt(vip.n)}명 중 ${fmtInt(vip.contracted)}명)로, ${top.label} ${fmtPct(top.rate)}보다 낮고 전체 평균 ${fmtPct(M.conv)}에도 못 미칩니다.`,
         evidence: `등급별 계약률: ${M.grade.map(g => `${g.label} ${fmtPct(g.rate)}`).join(' · ')}. 등급이 높다고 계약을 더 하지 않습니다.`,
-        action: `‘계약희망’ 기준을 행동으로 정하고(예: 청약 서류 요청), 등급을 실제 계약 가능성 기준으로 다시 매깁니다. VIP 미계약 ${fmtInt(vipLeft)}명 중 절반에게 3개월간 전담 재상담을 해 효과를 비교합니다.`,
-        impact: `VIP 계약률이 평균(${fmtPct(M.conv)})까지 오르면 계약 +${fmtInt(toAvg)}건, 약 ${fmtEok(toAvg * M.avgPrice)}. 측정 지표: 재상담 그룹과 미실시 그룹의 계약률.`,
+        action: `VIP 미계약 ${fmtInt(vipLeft)}명에게 전담 담당자를 배정해 다시 상담하고, 등급을 실제 계약 가능성(예산, 방문 횟수 등) 기준으로 다시 매깁니다.`,
+        impact: `VIP 계약률이 평균까지 오르면 계약 +${fmtInt(toAvg)}건, 약 ${fmtEok(toAvg * M.avgPrice)}. 측정 지표: 등급별 계약률.`,
         link: [adminUrl({ grade: 'VIP', contract: 'no' }, 'sec-cust'), `VIP 미계약 고객 ${fmtInt(vipLeft)}명 명단`],
       });
     }
@@ -360,15 +370,11 @@
       tipFn: r => ({ title: r.label, rows: [{ value: fmtWon(r.first), name: '처음 6개월', color: cssVar('--series-1') }, { value: fmtWon(r.last), name: '마지막 6개월', color: cssVar('--series-2') }],
         extra: [`변화 ${r.change > 0 ? '+' : ''}${(r.change * 100).toFixed(0)}% · 24개월 문의 ${fmtInt(r.leads)}건`] }) });
 
-    const tl = $('l-type'); tl.replaceChildren();
-    [['세대 현황표 ‘계약완료’', '--series-1'], ['유효 계약이 있는 세대', '--series-2']].forEach(([n, v]) => {
-      const s = document.createElement('span'); const i = document.createElement('i'); i.style.background = `var(${v})`;
-      s.append(i, document.createTextNode(n)); tl.append(s);
-    });
-    hBarChart($('c-type'), { rows: M.types, series: [{ name: '세대 현황표 기준', value: r => r.rate }, { name: '계약 기준', value: r => r.validRate }], max: 1,
-      fmt: v => fmtPct(v),
-      tipFn: r => ({ title: `${r.label} 타입 (${r.n}세대)`, rows: [{ value: fmtPct(r.rate), name: `현황표 계약완료 ${r.sold}세대`, color: cssVar('--series-1') }, { value: fmtPct(r.validRate), name: `유효 계약 있음 ${r.withValid}세대`, color: cssVar('--series-2') }],
-        extra: [`차이 ${((r.validRate - r.rate) * 100).toFixed(0)}%p`] }) });
+    const bMax = niceMax(Math.max(...M.buckets.map(b => b.n)) * 1.1);
+    hBarChart($('c-type'), { rows: M.buckets, series: [{ name: '고객 수', value: r => r.n }], max: bMax, fmt: v => `${fmtInt(v)}명`, labelW: 92,
+      tipFn: r => ({ title: `마지막 상담 후 ${r.label}`, rows: [{ value: `${fmtInt(r.n)}명`, name: '계약희망·미계약 고객', color: cssVar('--series-1') }],
+        extra: [`전체 ${fmtInt(M.wishNo.length)}명 중 ${fmtPct(r.n / M.wishNo.length)}`, '누르면 고객 명단 보기 (관리자)'] }),
+      onClick: () => { location.href = adminUrl({ wish: 'yes', contract: 'no' }, 'sec-cust'); } });
   }
 
   function renderTables(M) {
@@ -377,8 +383,7 @@
     table($('t-grade'), ['등급', '고객', '계약 고객', '계약률', '명단(관리자)'], M.grade.map(r => [r.label, fmtInt(r.n), fmtInt(r.contracted), fmtPct(r.rate), { text: '보기', href: adminUrl({ grade: r.label }, 'sec-cust') }]), [1, 2, 3]);
     table($('t-cpl'), ['채널', '처음 6개월', '마지막 6개월', '변화', '24개월 광고비', '24개월 문의'],
       M.cpl.map(r => [r.label, fmtWon(r.first), fmtWon(r.last), `${r.change > 0 ? '+' : ''}${(r.change * 100).toFixed(0)}%`, fmtEok(r.spend), fmtInt(r.leads)]), [1, 2, 3, 4, 5]);
-    table($('t-type'), ['타입', '세대', '현황표 계약완료', '현황표 분양률', '유효 계약 세대', '계약 기준 분양률'],
-      M.types.map(r => [r.label, fmtInt(r.n), fmtInt(r.sold), fmtPct(r.rate), fmtInt(r.withValid), fmtPct(r.validRate)]), [1, 2, 3, 4, 5]);
+    table($('t-type'), ['마지막 상담 후', '고객 수', '비율'], M.buckets.map(b => [b.label, fmtInt(b.n), fmtPct(b.n / M.wishNo.length)]), [1, 2]);
     const avg = M.cancelRate;
     table($('t-rep'), ['담당자', '계약', '완료', '진행중', '해지', '해지율', '완료 금액'],
       M.reps.map(r => [r.label, fmtInt(r.n), fmtInt(r.done), fmtInt(r.doing), fmtInt(r.cancel),

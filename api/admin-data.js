@@ -41,14 +41,22 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: 'SUPABASE_SECRET_KEY 값 형식이 올바르지 않습니다. Supabase API Keys 화면에서 sb_secret_로 시작하는 키를 복사 버튼으로 다시 복사해 붙여넣어 주세요. (한글·공백이 섞이면 안 됩니다)' });
   }
   try {
-    const [customers, duplicates, excluded, contracts, futureConsults] = await Promise.all([
+    const [customers, duplicates, excluded, contracts, futureConsults, consults] = await Promise.all([
       fetchAll(key, 'customers', 'select=*&order=customer_id'),
       fetchAll(key, 'customers_duplicates_removed', 'select=*&order=customer_id'),
       fetchAll(key, 'consultations_excluded', 'select=*&order=consult_id'),
       fetchAll(key, 'contracts', 'select=contract_id,customer_id,unit_id,contract_date,status,sales_rep,quality_flags&order=contract_id'),
       fetchAll(key, 'consultations', 'select=consult_id,customer_id,unit_id,consult_date,channel,outcome&quality_flags=like.*future*&order=consult_date'),
+      fetchAll(key, 'consultations', 'select=customer_id,consult_date,outcome&order=consult_id'),
     ]);
-    res.status(200).json({ customers, duplicates, excluded, contracts, futureConsults, fetchedAt: new Date().toISOString() });
+    // 고객별 마지막 상담일과 '계약희망' 기록 여부
+    const consultSummary = {};
+    for (const c of consults) {
+      const s = (consultSummary[c.customer_id] ||= { last: null, wish: false });
+      if (!s.last || c.consult_date > s.last) s.last = c.consult_date;
+      if (c.outcome === '계약희망') s.wish = true;
+    }
+    res.status(200).json({ customers, duplicates, excluded, contracts, futureConsults, consultSummary, fetchedAt: new Date().toISOString() });
   } catch (e) {
     res.status(502).json({ error: `Supabase 조회 실패 (${e.message})` });
   }
