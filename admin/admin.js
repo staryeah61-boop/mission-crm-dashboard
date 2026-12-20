@@ -58,7 +58,7 @@
     const contracted = new Set(active.map(c => c.customer_id));
     const P = new URLSearchParams(location.search);
     const F = { grade: P.get('grade'), lead: P.get('lead'), contract: P.get('contract') };
-    const fLabels = [F.grade && `등급: ${F.grade}`, F.lead && `유입경로: ${F.lead}`, F.contract === 'no' && '유효 계약 없음', F.contract === 'yes' && '유효 계약 있음'].filter(Boolean);
+    const fLabels = [F.grade && `등급: ${F.grade}`, F.lead && `가입 경로: ${F.lead}`, F.contract === 'no' && '유효 계약 없음', F.contract === 'yes' && '유효 계약 있음'].filter(Boolean);
     if (fLabels.length) {
       const bar = $('cust-filter'); bar.hidden = false;
       const t = document.createElement('span'); t.textContent = `대시보드에서 선택한 조건 — ${fLabels.join(' · ')}`;
@@ -72,7 +72,7 @@
         (F.contract !== 'no' || !contracted.has(c.customer_id)) && (F.contract !== 'yes' || contracted.has(c.customer_id)) &&
         (!s || [c.customer_id, c.name, c.phone, c.email].some(v => (v || '').toLowerCase().includes(s))));
       $('cust-count').textContent = `${fmtInt(rows.length)}명 / 전체 ${fmtInt(D.customers.length)}명`;
-      table($('t-cust'), ['고객 ID', '이름', '전화번호', '이메일', '등급', '유입경로', '지역', '유효 계약', '상태'],
+      table($('t-cust'), ['고객 ID', '이름', '전화번호', '이메일', '등급', '가입 경로', '지역', '유효 계약', '상태'],
         rows.map(c => [c.customer_id, c.name, c.phone || { text: '(없음)', cls: 'muted' }, c.email || { text: '(없음)', cls: 'muted' }, c.grade, c.lead_source, c.region,
           contracted.has(c.customer_id) ? '있음' : { text: '없음', cls: 'muted' }, c.status]));
     };
