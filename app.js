@@ -166,7 +166,7 @@
     el('line', { x1: x0, x2: x0, y1: top - 4, y2: H - 4, class: 'base-line' }, svg);
     rows.forEach((r, i) => {
       const y = top + i * (rowH + rowGap);
-      const g = el('g', { class: 'bar-group' }, svg);
+      const g = el('g', { class: 'bar-group', style: `--i:${i}` }, svg);
       text(g, x0 - 10, y + rowH / 2 + 4, r.label, { 'text-anchor': 'end', class: 'label-primary' });
       series.forEach((s, j) => {
         const v = s.value(r), by = y + j * (barH + inner);
@@ -212,7 +212,7 @@
     points.forEach((p, i) => { if (p.label.endsWith('-01')) text(svg, sx(i), H - 8, p.label.slice(0, 4), { 'text-anchor': 'start', class: 'tick' }); });
     const d = points.map((p, i) => `${i ? 'L' : 'M'}${sx(i)},${sy(p.v)}`).join('');
     el('path', { d: `${d}L${sx(points.length - 1)},${sy(0)}L${sx(0)},${sy(0)}Z`, class: 'area-1' }, svg);
-    el('path', { d, class: 'line-1' }, svg);
+    el('path', { d, class: 'line-1', pathLength: 1 }, svg);
     const last = points[points.length - 1];
     el('circle', { cx: sx(points.length - 1), cy: sy(last.v), r: 4, class: 'dot-1' }, svg);
     const cross = el('line', { y1: m.t, y2: m.t + ph, class: 'crosshair', visibility: 'hidden' }, svg);
@@ -256,23 +256,62 @@
   }
 
   // ---------- 화면 그리기 ----------
+  // 숫자가 0부터 올라가는 효과 (형식 유지: 쉼표·소수점·단위)
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function countUp(node, finalText, ms = 1200) {
+    const m = finalText.match(/[\d,]+(\.\d+)?/);
+    if (!m || reduceMotion) { node.textContent = finalText; return; }
+    const target = parseFloat(m[0].replace(/,/g, '')), dec = m[1] ? m[1].length - 1 : 0;
+    const pre = finalText.slice(0, m.index), post = finalText.slice(m.index + m[0].length);
+    const t0 = performance.now();
+    const step = now => {
+      const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+      node.textContent = pre + (target * e).toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + post;
+      if (p < 1) requestAnimationFrame(step); else node.textContent = finalText;
+    };
+    requestAnimationFrame(step);
+  }
+  const ICONS = {
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/>',
+    won: '<path d="M4 6l3 12 3-9 2 0 3 9 3-12M3 10h18M3 14h18"/>',
+    cancel: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>',
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  };
+  function sparkline(values) {
+    const W = 200, H = 34, max = Math.max(...values), min = Math.min(...values);
+    const svg = el('svg', { class: 'spark', viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+    const pts = values.map((v, i) => [i / (values.length - 1) * W, H - 3 - ((v - min) / (max - min || 1)) * (H - 6)]);
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+    el('path', { d: `${d}L${W},${H}L0,${H}Z`, class: 'area-1' }, svg);
+    el('path', { d, class: 'line-1', pathLength: 1, 'vector-effect': 'non-scaling-stroke' }, svg);
+    return svg;
+  }
   function renderKPIs(M) {
-    $('kpi-conv').textContent = fmtPct(M.conv);
+    countUp($('kpi-conv'), fmtPct(M.conv), 1500);
+    requestAnimationFrame(() => requestAnimationFrame(() => $('kpi-ring').querySelector('.ring-fill').style.strokeDasharray = `${(M.conv * 100).toFixed(1)} 100`));
     $('kpi-conv-note').textContent = `고객 ${fmtInt(M.customers.length)}명 중 ${fmtInt(M.contractedCust.size)}명이 유효 계약(완료·진행중) 보유`;
     const tiles = [
-      ['고객 수', `${fmtInt(M.customers.length)}명`, '중복 제거 후'],
-      ['상담 건수', `${fmtInt(M.consultations.length)}건`, `상담 고객 ${fmtInt(new Set(M.consultations.map(c => c.customer_id)).size)}명`],
-      ['유효 계약', `${fmtInt(M.valid.length)}건`, `완료 ${fmtInt(M.done.length)} · 진행중 ${fmtInt(M.valid.length - M.done.length)}`],
-      ['완료 계약 금액', fmtEok(M.doneAmount), `계약 ${fmtInt(M.done.length)}건 분양가 합계`],
-      ['계약 해지율', fmtPct(M.cancelRate), `전체 계약 ${fmtInt(M.contracts.length)}건 중 해지 ${fmtInt(M.contracts.length - M.valid.length)}건`],
-      ['평균 계약 금액', fmtEok(M.avgPrice), `유효 계약 ${fmtInt(M.valid.length)}건 기준 (금액이 빈 계약 제외)`],
+      ['고객 수', `${fmtInt(M.customers.length)}명`, '중복 제거 후', 'users'],
+      ['상담 건수', `${fmtInt(M.consultations.length)}건`, `상담 고객 ${fmtInt(new Set(M.consultations.map(c => c.customer_id)).size)}명 · 월별 추이`, 'chat', M.monthly.map(m => m.cons)],
+      ['유효 계약', `${fmtInt(M.valid.length)}건`, `완료 ${fmtInt(M.done.length)} · 진행중 ${fmtInt(M.valid.length - M.done.length)} · 월별 추이`, 'doc', M.monthly.map(m => m.cont)],
+      ['완료 계약 금액', fmtEok(M.doneAmount), `계약 ${fmtInt(M.done.length)}건 분양가 합계`, 'won'],
+      ['계약 해지율', fmtPct(M.cancelRate), `전체 계약 ${fmtInt(M.contracts.length)}건 중 해지 ${fmtInt(M.contracts.length - M.valid.length)}건`, 'cancel'],
+      ['평균 계약 금액', fmtEok(M.avgPrice), `유효 계약 ${fmtInt(M.valid.length)}건 기준 (금액이 빈 계약 제외)`, 'home'],
     ];
-    $('kpi-tiles').replaceChildren(...tiles.map(([l, v, n]) => {
-      const d = document.createElement('div'); d.className = 'card tile';
+    $('kpi-tiles').replaceChildren(...tiles.map(([l, v, n, icon, series], i) => {
+      const d = document.createElement('div'); d.className = 'card tile reveal'; d.style.setProperty('--d', i + 1);
+      const head = document.createElement('div'); head.className = 'tile-head';
+      const ic = document.createElement('span'); ic.className = 'tile-icon';
+      const isvg = el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); isvg.innerHTML = ICONS[icon]; ic.append(isvg);
       const a = document.createElement('p'); a.className = 'kpi-label'; a.textContent = l;
-      const b = document.createElement('p'); b.className = 'kpi-value'; b.textContent = v;
+      head.append(ic, a);
+      const b = document.createElement('p'); b.className = 'kpi-value'; countUp(b, v);
       const c = document.createElement('p'); c.className = 'kpi-note'; c.textContent = n;
-      d.append(a, b, c);
+      d.append(head, b);
+      if (series) d.append(sparkline(series));
+      d.append(c);
       if (l === '고객 수') d.append(adminLink(adminUrl({}, 'sec-cust'), '고객 명단 보기'));
       return d;
     }));
@@ -331,7 +370,8 @@
 
     $('insights').replaceChildren(...items.map((it, i) => {
       const c = document.createElement('article'); c.className = 'card insight';
-      const n = document.createElement('span'); n.className = 'num'; n.textContent = `인사이트 ${i + 1}`;
+      const n = document.createElement('span'); n.className = 'num'; n.dataset.n = i + 1; n.textContent = 'INSIGHT';
+      c.classList.add('reveal'); c.style.setProperty('--d', i);
       const h = document.createElement('h3'); h.textContent = it.title;
       const meta = document.createElement('div'); meta.className = 'meta';
       for (const [t, cls] of it.chips) { const ch = document.createElement('span'); ch.className = `chip ${cls}`; ch.textContent = `${cls === 'strong' ? '근거: ' : '참고: '}${t}`; meta.append(ch); }
@@ -390,6 +430,22 @@
         { text: `${fmtPct(r.cancelRate)}${r.cancelRate > avg * 1.4 ? ' ▲ 평균보다 높음' : ''}`, cls: r.cancelRate > avg * 1.4 ? 'flag' : '' }, fmtEok(r.amount)]), [1, 2, 3, 4, 5, 6]);
   }
 
+  // ---------- 스크롤 등장 · 섹션 메뉴 강조 ----------
+  function setupMotion() {
+    document.querySelectorAll('#app .card:not(.reveal), #app .section-sub').forEach(n => n.classList.add('reveal'));
+    document.querySelectorAll('.chart-grid > .card, .dq-grid > .card').forEach((n, i) => n.style.setProperty('--d', i % 2));
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
+    document.querySelectorAll('.reveal').forEach(n => io.observe(n));
+    const links = [...document.querySelectorAll('.section-nav a')];
+    const targets = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const onScroll = () => {
+      let cur = 0;
+      targets.forEach((t, i) => { if (t.getBoundingClientRect().top < 140) cur = i; });
+      links.forEach((a, i) => a.classList.toggle('active', i === cur));
+    };
+    window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  }
+
   // ---------- 시작 ----------
   (async () => {
     try {
@@ -402,8 +458,8 @@
       ]);
       const M = compute({ customers, consultations, contracts, units, ads });
       $('status').hidden = true; $('app').hidden = false;
-      $('loaded-at').textContent = `(불러온 시각 ${new Date().toLocaleString('ko-KR')})`;
-      renderKPIs(M); renderInsights(M); renderTables(M); renderCharts(M);
+      $('loaded-at').textContent = `실시간 연결 · 마지막 갱신 ${new Date().toLocaleString('ko-KR')}`;
+      renderKPIs(M); renderInsights(M); renderTables(M); renderCharts(M); setupMotion();
       let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => renderCharts(M), 150); });
       window.__dashboard = M; // 확인용
     } catch (e) {

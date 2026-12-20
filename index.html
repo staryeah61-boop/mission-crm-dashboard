@@ -5,20 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mission CRM 대시보드</title>
   <meta name="description" content="분양 고객·상담·계약·광고 데이터 대시보드 (합성 데이터)">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="viz-root">
-    <header class="page-head">
-      <div>
+    <header class="banner">
+      <svg class="banner-art" viewBox="0 0 600 240" aria-hidden="true" preserveAspectRatio="xMaxYMid slice">
+        <defs><linearGradient id="bg-line" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient></defs>
+        <path d="M0 190 C80 170 120 120 200 130 S320 60 400 80 S520 20 600 30" fill="none" stroke="url(#bg-line)" stroke-width="2"/>
+        <path d="M0 215 C90 205 150 170 230 175 S350 120 430 130 S540 90 600 95" fill="none" stroke="url(#bg-line)" stroke-width="1.2" opacity=".6"/>
+        <g fill="#fff" opacity=".07"><rect x="430" y="120" width="22" height="120" rx="4"/><rect x="462" y="90" width="22" height="150" rx="4"/><rect x="494" y="60" width="22" height="180" rx="4"/><rect x="526" y="100" width="22" height="140" rx="4"/><rect x="558" y="40" width="22" height="200" rx="4"/></g>
+      </svg>
+      <div class="banner-text">
+        <p class="eyebrow">AID 30+ Track 2_3기_1조 과제제출</p>
         <h1>Mission CRM 대시보드</h1>
-        <p class="sub">고객 · 상담 · 계약 · 광고 데이터를 Supabase에서 실시간으로 불러옵니다. <span id="loaded-at"></span></p>
+        <p class="banner-sub">고객 · 상담 · 계약 · 광고 데이터를 Supabase에서 실시간으로 불러옵니다.</p>
+        <p class="banner-meta"><span class="live-dot" aria-hidden="true"></span><span id="loaded-at">불러오는 중</span></p>
       </div>
-      <div class="head-right">
-        <p class="badge">AID 30+ Track 2_3기_1조 과제제출</p>
-        <a class="admin-link" href="/admin">관리자 페이지(로그인)</a>
-      </div>
+      <a class="btn-admin" href="/admin"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>관리자 페이지(로그인)</a>
     </header>
+
+    <nav class="section-nav" aria-label="섹션 바로가기">
+      <a href="#kpi-h">핵심 지표</a><a href="#ins-h">인사이트</a><a href="#viz-h">상세 분석</a><a href="#dq-h">데이터 정리</a>
+    </nav>
 
     <p id="status" class="status" role="status">데이터를 불러오는 중…</p>
 
@@ -28,9 +39,17 @@
         <h2 id="kpi-h" class="section-title">핵심 지표</h2>
         <div class="kpi-grid">
           <div class="card hero">
-            <p class="kpi-label">고객 계약률</p>
-            <p class="hero-value" id="kpi-conv"></p>
-            <p class="kpi-note" id="kpi-conv-note"></p>
+            <div class="hero-body">
+              <div>
+                <p class="kpi-label">고객 계약률</p>
+                <p class="hero-value" id="kpi-conv"></p>
+                <p class="kpi-note" id="kpi-conv-note"></p>
+              </div>
+              <svg class="ring" id="kpi-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="50"/>
+                <circle class="ring-fill" cx="60" cy="60" r="50" pathLength="100"/>
+              </svg>
+            </div>
           </div>
           <div class="kpi-tiles" id="kpi-tiles"></div>
         </div>

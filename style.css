@@ -193,3 +193,100 @@ td { white-space: pre-line; vertical-align: top; }
 .filter-bar[hidden] { display: none; }
 .head-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 @media (max-width: 560px) { .head-right { align-items: flex-start; } }
+
+/* ================= 디자인 레이어: 배너 · 내비 · 카드 · 애니메이션 ================= */
+.viz-root { font-family: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; padding-top: 20px; }
+.viz-root { --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06); --shadow-hover: 0 2px 4px rgba(16, 24, 40, .06), 0 12px 28px rgba(16, 24, 40, .10); --banner-a: #0b2550; --banner-b: #1d63c9; }
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root { --shadow: 0 1px 2px rgba(0,0,0,.4); --shadow-hover: 0 8px 24px rgba(0,0,0,.5); --banner-a: #071a38; --banner-b: #154f9f; }
+}
+
+/* 배너 */
+.banner { position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap;
+  padding: 36px clamp(20px, 4vw, 44px); border-radius: 20px; color: #fff;
+  background: radial-gradient(120% 140% at 100% 0%, var(--banner-b) 0%, var(--banner-a) 60%); box-shadow: var(--shadow-hover); }
+.banner-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.banner-text { position: relative; }
+.banner h1 { font-size: clamp(28px, 3.4vw, 40px); font-weight: 800; letter-spacing: -0.02em; margin: 10px 0 6px; color: #fff; }
+.eyebrow { display: inline-block; margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .02em; padding: 5px 12px; border-radius: 999px;
+  background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); backdrop-filter: blur(6px); }
+.banner-sub { margin: 0; font-size: 15px; color: rgba(255,255,255,.82); }
+.banner-meta { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 13px; color: rgba(255,255,255,.72); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #53e07a; box-shadow: 0 0 0 0 rgba(83,224,122,.6); animation: pulse 2s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(83,224,122,.55); } 70% { box-shadow: 0 0 0 10px rgba(83,224,122,0); } 100% { box-shadow: 0 0 0 0 rgba(83,224,122,0); } }
+.btn-admin { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  color: var(--banner-a); background: #fff; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,.18); transition: transform .2s, box-shadow .2s; }
+.btn-admin:hover, .btn-admin:focus-visible { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,.25); outline: none; }
+.btn-admin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* 섹션 바로가기 (위에 붙음) */
+.section-nav { position: sticky; top: 10px; z-index: 5; display: flex; gap: 4px; width: max-content; max-width: 100%; overflow-x: auto; margin: 16px auto 0; padding: 5px;
+  border-radius: 999px; background: color-mix(in srgb, var(--surface-1) 82%, transparent); border: 1px solid var(--border); backdrop-filter: blur(10px); box-shadow: var(--shadow); }
+.section-nav a { padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text-secondary); text-decoration: none; white-space: nowrap; transition: background .2s, color .2s; }
+.section-nav a:hover, .section-nav a.active { background: var(--series-1); color: #fff; }
+section, footer { scroll-margin-top: 70px; }
+.section-title { scroll-margin-top: 70px; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.section-title::before { content: ""; width: 4px; height: 20px; border-radius: 2px; background: linear-gradient(var(--series-1), color-mix(in srgb, var(--series-1) 40%, transparent)); }
+
+/* 카드 */
+.card { border-radius: 16px; box-shadow: var(--shadow); transition: box-shadow .25s, transform .25s, border-color .25s; }
+.card:hover { box-shadow: var(--shadow-hover); }
+.chart-grid > .card:hover, .insight:hover, .tile:hover { transform: translateY(-2px); }
+
+/* 히어로 카드 + 링 */
+.hero { position: relative; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--series-1) 10%, var(--surface-1)) 0%, var(--surface-1) 60%); }
+.hero-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hero-value { font-size: 60px; font-weight: 800; color: var(--series-1); font-variant-numeric: tabular-nums; }
+.ring { width: 112px; height: 112px; flex: none; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 12; }
+.ring-track { stroke: var(--grid); }
+.ring-fill { stroke: var(--series-1); stroke-linecap: round; stroke-dasharray: 0 100; transition: stroke-dasharray 1.6s cubic-bezier(.2,.8,.2,1) .2s; }
+
+/* KPI 타일 */
+.tile { position: relative; overflow: hidden; }
+.tile-head { display: flex; align-items: center; gap: 10px; }
+.tile-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--series-1-wash); color: var(--series-1); }
+.tile-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tile .kpi-value { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; margin-top: 10px; }
+.spark { display: block; width: 100%; height: 34px; margin-top: 8px; overflow: visible; }
+.spark .line-1 { stroke-width: 2; }
+
+/* 인사이트 카드 */
+.insight { position: relative; overflow: hidden; padding-top: 24px; }
+.insight::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, var(--series-1), var(--series-2)); }
+.insight .num { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--series-1); font-size: 12px; letter-spacing: .04em; }
+.insight .num::before { content: attr(data-n); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--series-1); color: #fff; font-size: 12px; }
+.insight h3 { font-size: 17px; line-height: 1.45; font-weight: 700; }
+.step-label { color: var(--text-primary); }
+.step.action { background: var(--series-1-wash); border-radius: 0 8px 8px 0; padding: 8px 10px 8px 12px; }
+
+/* 데이터 정리 카드 */
+.dq { border-top: 3px solid var(--series-1); }
+.dq .kpi-value { color: var(--text-primary); }
+
+/* 스크롤하면 나타남 + 차트 등장 */
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1), box-shadow .25s; transition-delay: calc(var(--d, 0) * 90ms); }
+.reveal.in { opacity: 1; transform: none; }
+.chart .bar-group path { transform-box: fill-box; transform-origin: 0 50%; transition: transform 1s cubic-bezier(.2,.8,.2,1), opacity .2s; transition-delay: calc(var(--i, 0) * 70ms + 150ms); }
+.reveal:not(.in) .chart .bar-group path { transform: scaleX(0); }
+.chart .line-1 { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s ease .2s; }
+.reveal:not(.in) .chart .line-1, .reveal:not(.in) .spark .line-1 { stroke-dashoffset: 1; }
+.spark .line-1 { stroke-dasharray: 1; transition: stroke-dashoffset 1.4s ease .3s; }
+.chart .area-1, .chart .value, .chart .ref-label, .chart .ref-line, .chart .dot-1 { transition: opacity .6s ease 1s; }
+.reveal:not(.in) .chart .area-1, .reveal:not(.in) .chart .value, .reveal:not(.in) .chart .ref-label, .reveal:not(.in) .chart .ref-line, .reveal:not(.in) .chart .dot-1 { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .reveal * { transition: none !important; }
+  .reveal { opacity: 1; transform: none; }
+  .reveal:not(.in) .chart .bar-group path { transform: none; }
+  .live-dot { animation: none; }
+}
+@media (max-width: 560px) {
+  .banner { padding: 26px 20px; align-items: flex-start; }
+  .hero-value { font-size: 48px; }
+  .ring { width: 84px; height: 84px; }
+  .section-nav { top: 6px; }
+}
+.kpi-grid { grid-template-columns: minmax(330px, 1.15fr) 3fr; }
+.ring { width: 100px; height: 100px; }
+@media (max-width: 960px) { .kpi-grid { grid-template-columns: 1fr; } }
+.section-nav { scrollbar-width: none; } .section-nav::-webkit-scrollbar { display: none; }
