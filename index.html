@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mission CRM 대시보드</title>
+  <meta name="description" content="분양 고객·상담·계약·광고 데이터 대시보드 (합성 데이터)">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="viz-root">
+    <header class="page-head">
+      <div>
+        <h1>Mission CRM 대시보드</h1>
+        <p class="sub">고객 · 상담 · 계약 · 광고 데이터를 Supabase에서 실시간으로 불러옵니다. <span id="loaded-at"></span></p>
+      </div>
+      <p class="badge">100% 합성(가상) 데이터</p>
+    </header>
+
+    <p id="status" class="status" role="status">데이터를 불러오는 중…</p>
+
+    <main id="app" hidden>
+      <!-- 핵심 지표 -->
+      <section aria-labelledby="kpi-h">
+        <h2 id="kpi-h" class="section-title">핵심 지표</h2>
+        <div class="kpi-grid">
+          <div class="card hero">
+            <p class="kpi-label">고객 계약 전환율</p>
+            <p class="hero-value" id="kpi-conv"></p>
+            <p class="kpi-note" id="kpi-conv-note"></p>
+          </div>
+          <div class="kpi-tiles" id="kpi-tiles"></div>
+        </div>
+      </section>
+
+      <!-- 인사이트 -->
+      <section aria-labelledby="ins-h">
+        <h2 id="ins-h" class="section-title">인사이트</h2>
+        <p class="section-sub">각 인사이트는 <b>발견 → 근거 데이터 → 제안 액션</b> 순서입니다. 숫자는 아래 차트와 같은 데이터에서 계산됩니다.</p>
+        <div class="insight-grid" id="insights"></div>
+      </section>
+
+      <!-- 시각화 -->
+      <section aria-labelledby="viz-h">
+        <h2 id="viz-h" class="section-title">상세 분석</h2>
+        <div class="chart-grid">
+          <article class="card span-2">
+            <h3>월별 상담·계약 추이</h3>
+            <p class="chart-sub">상담과 계약은 규모가 달라 각각의 축으로 나눠 그렸습니다.</p>
+            <div class="pair">
+              <div><p class="mini-title">상담 건수</p><div class="chart" id="c-month-cons"></div></div>
+              <div><p class="mini-title">계약 건수 (해지 포함)</p><div class="chart" id="c-month-cont"></div></div>
+            </div>
+            <details><summary>표로 보기</summary><div id="t-month"></div></details>
+          </article>
+
+          <article class="card">
+            <h3>유입경로별 계약 전환율</h3>
+            <p class="chart-sub">유입경로별 고객 중 유효 계약(완료·진행중)이 있는 고객 비율</p>
+            <div class="chart" id="c-lead"></div>
+            <details><summary>표로 보기</summary><div id="t-lead"></div></details>
+          </article>
+
+          <article class="card">
+            <h3>광고 채널별 리드당 비용 변화</h3>
+            <p class="chart-sub">리드 1건을 얻는 데 든 광고비. 첫 6개월과 마지막 6개월 비교</p>
+            <div class="legend" id="l-cpl"></div>
+            <div class="chart" id="c-cpl"></div>
+            <details><summary>표로 보기</summary><div id="t-cpl"></div></details>
+          </article>
+
+          <article class="card">
+            <h3>세대 타입별 분양률</h3>
+            <p class="chart-sub">매물 마스터 기준 ‘계약완료’ 세대 비율</p>
+            <div class="chart" id="c-type"></div>
+            <details><summary>표로 보기</summary><div id="t-type"></div></details>
+          </article>
+
+          <article class="card">
+            <h3>고객 등급별 계약 전환율</h3>
+            <p class="chart-sub">등급별 고객 중 유효 계약이 있는 고객 비율</p>
+            <div class="chart" id="c-grade"></div>
+            <details><summary>표로 보기</summary><div id="t-grade"></div></details>
+          </article>
+
+          <article class="card span-2">
+            <h3>영업 담당자별 계약 현황</h3>
+            <p class="chart-sub">해지율이 높은 순. 계약 건수가 30~50건이라 작은 차이는 우연일 수 있습니다.</p>
+            <div id="t-rep" class="table-wrap"></div>
+          </article>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <h2 class="section-title">데이터 기준</h2>
+        <ul>
+          <li>원본 <code>_raw</code> 파일의 중복·표기 불일치·결측·이상치를 정리한 뒤 적재했습니다. 처리 내용은 <a href="docs/cleaning_log.md">데이터 정리 처리 로그</a>에 있습니다.</li>
+          <li>존재하지 않는 고객·세대 ID를 가진 상담 154건은 집계에서 제외했습니다.</li>
+          <li>상담시간은 이상치를 비워 둔 값이 29%라 지표로 쓰지 않았습니다.</li>
+          <li>계약 금액은 분양가 0원 이상치 4건을 빼고 합산했습니다. 금액 단위는 원본과 같이 만원 기준을 억원으로 환산했습니다.</li>
+          <li>광고 데이터는 2024-01 ~ 2025-12, 상담·계약 데이터는 2024-01 ~ 2026-12 기간입니다.</li>
+        </ul>
+      </footer>
+    </main>
+    <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  </div>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
