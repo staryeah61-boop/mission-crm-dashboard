@@ -265,7 +265,7 @@
     const pre = finalText.slice(0, m.index), post = finalText.slice(m.index + m[0].length);
     const t0 = performance.now();
     const step = now => {
-      const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+      const p = Math.min(1, Math.max(0, (now - t0) / ms)), e = 1 - Math.pow(1 - p, 3);
       node.textContent = pre + (target * e).toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + post;
       if (p < 1) requestAnimationFrame(step); else node.textContent = finalText;
     };
