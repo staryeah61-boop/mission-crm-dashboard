@@ -290,3 +290,7 @@ section, footer { scroll-margin-top: 70px; }
 .ring { width: 100px; height: 100px; }
 @media (max-width: 960px) { .kpi-grid { grid-template-columns: 1fr; } }
 .section-nav { scrollbar-width: none; } .section-nav::-webkit-scrollbar { display: none; }
+
+.banner-nav { position: relative; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.banner-nav a:not(.btn-admin) { padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; color: #fff; text-decoration: none; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); transition: background .2s; }
+.banner-nav a:not(.btn-admin):hover { background: rgba(255,255,255,.22); }

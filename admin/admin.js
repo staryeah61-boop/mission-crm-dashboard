@@ -109,7 +109,7 @@
       if (!res.ok) throw new Error(D.error || res.status);
       render(D);
       $('status').hidden = true; $('app').hidden = false;
-      $('loaded-at').textContent = `(불러온 시각 ${new Date(D.fetchedAt).toLocaleString('ko-KR')})`;
+      $('loaded-at').textContent = `실시간 연결 · 마지막 갱신 ${new Date(D.fetchedAt).toLocaleString('ko-KR')}`;
       // 데이터를 그린 뒤 주소의 #위치(예: #sec-cust)로 이동
       if (location.hash) { const t = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t) t.scrollIntoView(); }
     } catch (e) {
