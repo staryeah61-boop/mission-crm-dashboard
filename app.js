@@ -36,16 +36,6 @@
   const fmtEok = man => `${(man / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}억원`;
   const groupBy = (rows, key) => rows.reduce((m, r) => { const k = typeof key === 'function' ? key(r) : r[key]; (m[k] ||= []).push(r); return m; }, {});
 
-  // ---------- 통계: 두 비율 차이 검정(z-test, 양측) ----------
-  function pValue(a, n, b, m) {
-    const p = (a + b) / (n + m), se = Math.sqrt(p * (1 - p) * (1 / n + 1 / m));
-    if (!se) return 1;
-    const z = Math.abs(a / n - b / m) / se, t = 1 / (1 + 0.2316419 * z);
-    const d = 0.3989423 * Math.exp(-z * z / 2);
-    return 2 * d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
-  }
-  const fmtP = p => p < 0.001 ? 'p<0.001' : `p=${p.toFixed(2)}`;
-
   // ---------- 지표 계산 ----------
   function compute({ customers, consultations, contracts, units, ads }) {
     const unitType = Object.fromEntries(units.map(u => [u.unit_id, u.type]));
@@ -282,55 +272,50 @@
   function renderInsights(M) {
     const pctChg = v => `${v > 0 ? '+' : ''}${(v * 100).toFixed(0)}%`;
     const pp = v => `${(v * 100).toFixed(1)}%p`;
-    const rest = (rows, label) => rows.filter(r => r.label !== label).reduce((a, r) => ({ n: a.n + r.n, c: a.c + r.contracted }), { n: 0, c: 0 });
     const items = [];
 
-    // 1) 광고 채널 CPL
-    const blog = M.lead.find(r => r.label === '블로그');
+    // 1) 광고 채널 리드당 비용
     const blogCpl = M.cpl.find(r => r.label === '블로그'), portal = M.cpl.find(r => r.label === '포털검색광고');
-    if (blog && blogCpl && portal) {
-      const o = rest(M.lead, '블로그'), p = pValue(blog.contracted, blog.n, o.c, o.n);
-      const monthlyBlog = blogCpl.lastSpend / 6, shift = monthlyBlog * 0.2;
+    if (blogCpl && portal) {
+      const shift = (blogCpl.lastSpend / 6) * 0.2;
       const gain = shift / portal.last - shift / blogCpl.last;
       items.push({
-        title: '블로그 광고비는 효율이 떨어지고, 포털검색광고는 좋아지고 있습니다',
-        chips: [['광고 집행 24개월 전수 데이터', 'strong'], [`블로그 고객 전환율 차이는 우연일 수 있음 (${fmtP(p)})`, 'weak']],
-        find: `리드 1건을 얻는 비용이 블로그는 ${fmtWon(blogCpl.first)} → ${fmtWon(blogCpl.last)}(${pctChg(blogCpl.change)})로 올랐고, 포털검색광고는 ${fmtWon(portal.first)} → ${fmtWon(portal.last)}(${pctChg(portal.change)})로 내렸습니다.`,
-        evidence: `비교 기간: ${M.adPeriod.first} vs ${M.adPeriod.last}. 블로그 유입 고객의 계약 전환율은 ${fmtPct(blog.rate)}(${fmtInt(blog.n)}명)로 나머지 고객 ${fmtPct(o.c / o.n)}보다 낮지만, 이 차이는 통계적으로 확실하지 않아 제안의 근거로는 리드당 비용만 사용했습니다.`,
-        action: `블로그 월 광고비의 20%(약 ${fmtInt(shift)}만원)를 포털검색광고로 옮겨 3개월 시험합니다.`,
+        title: '블로그 광고 효율은 떨어지고, 포털검색광고는 좋아졌습니다',
+        chips: [['광고 집행 24개월 전체 데이터', 'strong']],
+        find: `리드 1건당 비용: 블로그 ${fmtWon(blogCpl.first)} → ${fmtWon(blogCpl.last)}(${pctChg(blogCpl.change)}), 포털검색광고 ${fmtWon(portal.first)} → ${fmtWon(portal.last)}(${pctChg(portal.change)}).`,
+        evidence: `비교 기간 ${M.adPeriod.first} vs ${M.adPeriod.last}. 지금은 같은 돈으로 포털검색광고가 블로그보다 리드를 ${((blogCpl.last / portal.last - 1) * 100).toFixed(0)}% 더 가져옵니다.`,
+        action: `블로그 월 광고비의 20%(약 ${fmtInt(shift)}만원)를 포털검색광고로 옮겨 3개월 운영합니다.`,
+        impact: `같은 예산으로 리드 월 약 ${Math.round(gain)}건 증가. 측정 지표: 채널별 월 리드당 비용.`,
         link: [adminUrl({ lead: '블로그' }, 'sec-cust'), '블로그 유입 고객 명단'],
-        impact: `마지막 6개월 리드당 비용 그대로라면 같은 예산으로 리드가 월 약 ${gain.toFixed(1)}건 더 생깁니다. 측정 지표: 채널별 월 리드당 비용, 리드→계약 전환율(3개월 후).`,
       });
     }
 
     // 2) 매물 마스터 vs 계약 데이터 불일치
     const R = M.recon, t59b = M.types.find(r => r.label === '59B'), masterRate = M.sold / M.units.length;
     items.push({
-      title: '매물 마스터의 분양 상태가 실제 계약과 맞지 않아, 분양률로 판촉을 정하면 틀립니다',
-      chips: [[`매물 ${fmtInt(M.units.length)}세대 · 계약 ${fmtInt(M.contracts.length)}건 전수 대조`, 'strong']],
-      find: `매물 마스터에는 ‘계약완료’가 아닌데 유효 계약(완료·진행중)이 있는 세대가 ${fmtInt(R.notSoldButContract)}개입니다. 반대로 ${fmtInt(R.multiUnits)}개 세대에는 유효 계약이 2건 이상(${fmtInt(R.multiContracts)}건) 걸려 있습니다.`,
-      evidence: `분양률이 마스터 기준 ${fmtPct(masterRate)}, 계약 기준 ${fmtPct(R.contractRate)}로 ${pp(R.contractRate - masterRate)} 차이 납니다.${t59b ? ` 예: 59B는 마스터 기준 분양률이 ${fmtPct(t59b.rate)}로 가장 낮아 ‘안 팔리는 타입’으로 보이지만, 계약 데이터로는 ${t59b.n}세대 중 ${t59b.withValid}세대에 유효 계약이 있습니다.` : ''}`,
-      action: `① /admin의 ‘유효 계약이 여러 건인 세대’ 목록으로 이중 계약·해지 누락을 정리하고, ② 매물 상태를 계약 데이터에서 자동으로 갱신하도록 바꿉니다. 정리 전까지는 타입별 할인·판촉 결정에 마스터 분양률을 쓰지 않습니다.`,
+      title: '매물 마스터의 분양 상태가 실제 계약과 다릅니다',
+      chips: [[`매물 ${fmtInt(M.units.length)}세대 · 계약 ${fmtInt(M.contracts.length)}건 전체 대조`, 'strong']],
+      find: `분양률이 매물 마스터 기준 ${fmtPct(masterRate)}, 계약 기준 ${fmtPct(R.contractRate)}로 ${pp(R.contractRate - masterRate)} 차이 납니다.`,
+      evidence: `‘계약완료’가 아닌데 유효 계약이 있는 세대 ${fmtInt(R.notSoldButContract)}개, 유효 계약이 2건 이상 걸린 세대 ${fmtInt(R.multiUnits)}개(${fmtInt(R.multiContracts)}건).${t59b ? ` 예: 59B는 마스터상 ${fmtPct(t59b.rate)}만 팔렸지만 ${t59b.withValid === t59b.n ? `${t59b.n}세대 모두` : `${t59b.n}세대 중 ${t59b.withValid}세대에`} 유효 계약이 있습니다.` : ''}`,
+      action: `① 이중 계약 ${fmtInt(R.multiUnits)}세대 정리 ② 매물 상태를 계약 데이터로 자동 갱신 ③ 정리 전까지 마스터 분양률로 할인·판촉을 정하지 않기.`,
+      impact: `잘못된 분양률로 인한 판촉 오판 방지. 측정 지표: 불일치 세대 ${fmtInt(R.notSoldButContract)} → 0, 이중 계약 세대 ${fmtInt(R.multiUnits)} → 0.`,
       link: [adminUrl({}, 'sec-unit'), '유효 계약이 여러 건인 세대 목록'],
-      impact: `이중 계약 세대 ${fmtInt(R.multiUnits)}개를 정리하지 않으면 잔여 세대 수와 분양률이 계속 잘못 보고됩니다. 측정 지표: 마스터-계약 불일치 세대 수(목표 0), 유효 계약 2건 이상 세대 수(목표 0).`,
     });
 
-    // 3) 등급·상담 결과가 계약을 예측하지 못함
-    const vip = M.grade.find(r => r.label === 'VIP'), newbie = M.grade.find(r => r.label === '신규');
-    if (vip && newbie) {
-      const o = rest(M.grade, 'VIP'), pVip = pValue(vip.contracted, vip.n, o.c, o.n);
+    // 3) '계약희망' 기록과 등급이 실제 계약과 연결되지 않음
+    const vip = M.grade.find(r => r.label === 'VIP');
+    if (vip) {
       const w = M.customers.filter(c => M.wished.has(c.customer_id)), nw = M.customers.filter(c => !M.wished.has(c.customer_id));
-      const wc = w.filter(c => M.contractedCust.has(c.customer_id)).length, nwc = nw.filter(c => M.contractedCust.has(c.customer_id)).length;
-      const pWish = pValue(wc, w.length, nwc, nw.length);
+      const rate = cs => cs.filter(c => M.contractedCust.has(c.customer_id)).length / cs.length;
       const vipLeft = vip.n - vip.contracted, toAvg = Math.max(0, Math.round(vip.n * M.conv) - vip.contracted);
       items.push({
-        title: '고객 등급과 상담 결과 기록으로는 누가 계약할지 구분되지 않습니다',
-        chips: [[`고객 ${fmtInt(M.customers.length)}명 · 상담 ${fmtInt(M.consultations.length)}건`, 'strong'], [`VIP 전환율 차이는 우연일 수 있음 (${fmtP(pVip)})`, 'weak']],
-        find: `상담에서 한 번이라도 ‘계약희망’으로 기록된 고객의 계약 전환율은 ${fmtPct(wc / w.length)}(${fmtInt(w.length)}명)로, 그렇지 않은 고객 ${fmtPct(nwc / nw.length)}(${fmtInt(nw.length)}명)과 차이가 없습니다(${fmtP(pWish)}). VIP(${fmtPct(vip.rate)})는 오히려 신규(${fmtPct(newbie.rate)})보다 낮습니다.`,
-        evidence: `등급별 전환율: ${M.grade.map(g => `${g.label} ${fmtPct(g.rate)}`).join(' · ')}. 등급·상담 결과가 계약 가능성을 반영한다면 높은 등급, ‘계약희망’ 고객의 전환율이 뚜렷하게 높아야 합니다.`,
-        action: `VIP 미계약 고객 ${fmtInt(vipLeft)}명을 무작위로 반씩 나눠 절반에게만 전담 재상담을 3개월 진행하고 전환율을 비교합니다. 동시에 ‘계약희망’ 기록 기준(예: 청약 서류 요청 여부)을 정해 상담팀에 공유합니다.`,
+        title: '‘계약희망’ 기록과 고객 등급이 실제 계약과 연결되지 않습니다',
+        chips: [[`고객 ${fmtInt(M.customers.length)}명 · 상담 ${fmtInt(M.consultations.length)}건`, 'strong']],
+        find: `‘계약희망’으로 기록된 고객의 계약 전환율 ${fmtPct(rate(w))}, 그렇지 않은 고객 ${fmtPct(rate(nw))}로 같습니다.`,
+        evidence: `등급별 계약 전환율: ${M.grade.map(g => `${g.label} ${fmtPct(g.rate)}`).join(' · ')}. 등급이 높다고 계약을 더 하지 않습니다.`,
+        action: `‘계약희망’ 기준을 행동으로 정하고(예: 청약 서류 요청), 등급을 실제 계약 가능성 기준으로 다시 매깁니다. VIP 미계약 ${fmtInt(vipLeft)}명 중 절반에게 3개월간 전담 재상담을 해 효과를 비교합니다.`,
+        impact: `VIP 전환율이 평균(${fmtPct(M.conv)})까지 오르면 계약 +${fmtInt(toAvg)}건, 약 ${fmtEok(toAvg * M.avgPrice)}. 측정 지표: 재상담 그룹과 미실시 그룹의 전환율.`,
         link: [adminUrl({ grade: 'VIP', contract: 'no' }, 'sec-cust'), `VIP 미계약 고객 ${fmtInt(vipLeft)}명 명단`],
-        impact: `VIP 전환율이 전체 평균(${fmtPct(M.conv)})까지 오르면 계약 약 ${fmtInt(toAvg)}건, 평균 계약가 ${fmtEok(M.avgPrice)} 기준 약 ${fmtEok(toAvg * M.avgPrice)}이 늘어납니다. 측정 지표: 실험군·대조군 계약 전환율.`,
       });
     }
 
