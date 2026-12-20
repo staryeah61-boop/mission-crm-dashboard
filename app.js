@@ -25,8 +25,19 @@
   const fmtEok = man => `${(man / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}억원`;
   const groupBy = (rows, key) => rows.reduce((m, r) => { const k = typeof key === 'function' ? key(r) : r[key]; (m[k] ||= []).push(r); return m; }, {});
 
+  // ---------- 통계: 두 비율 차이 검정(z-test, 양측) ----------
+  function pValue(a, n, b, m) {
+    const p = (a + b) / (n + m), se = Math.sqrt(p * (1 - p) * (1 / n + 1 / m));
+    if (!se) return 1;
+    const z = Math.abs(a / n - b / m) / se, t = 1 / (1 + 0.2316419 * z);
+    const d = 0.3989423 * Math.exp(-z * z / 2);
+    return 2 * d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  }
+  const fmtP = p => p < 0.001 ? 'p<0.001' : `p=${p.toFixed(2)}`;
+
   // ---------- 지표 계산 ----------
   function compute({ customers, consultations, contracts, units, ads }) {
+    const unitType = Object.fromEntries(units.map(u => [u.unit_id, u.type]));
     const valid = contracts.filter(c => c.status !== '해지');
     const contractedCust = new Set(valid.map(c => c.customer_id));
     const conv = contractedCust.size / customers.length;
@@ -53,15 +64,18 @@
     const cplOf = rs => rs.reduce((s, a) => s + a.spend_10k_krw, 0) / rs.reduce((s, a) => s + a.leads, 0);
     const cpl = Object.entries(groupBy(ads, 'channel')).map(([ch, rs]) => ({
       label: ch, first: cplOf(rs.filter(a => first6.has(a.month))), last: cplOf(rs.filter(a => last6.has(a.month))),
+      lastSpend: rs.filter(a => last6.has(a.month)).reduce((s, a) => s + a.spend_10k_krw, 0),
       spend: rs.reduce((s, a) => s + a.spend_10k_krw, 0), leads: rs.reduce((s, a) => s + a.leads, 0),
     })).map(r => ({ ...r, change: r.last / r.first - 1 })).sort((a, b) => b.change - a.change);
     const adPeriod = { first: `${adMonths[0]}~${adMonths[5]}`, last: `${adMonths[adMonths.length - 6]}~${adMonths[adMonths.length - 1]}` };
 
     const interest = groupBy(customers, 'interest_type');
+    const validUnits = new Set(contracts.filter(c => c.status !== '해지').map(c => c.unit_id));
     const types = Object.entries(groupBy(units, 'type')).map(([t, us]) => {
       const s = us.filter(u => u.status === '계약완료').length;
+      const withValid = us.filter(u => validUnits.has(u.unit_id)).length;
       const area = us.reduce((a, u) => a + u.area_m2, 0), price = us.reduce((a, u) => a + u.price_10k_krw, 0);
-      return { label: t, n: us.length, sold: s, rate: s / us.length, interest: (interest[t] || []).length, perM2: price / area };
+      return { label: t, n: us.length, sold: s, rate: s / us.length, withValid, validRate: withValid / us.length, interest: (interest[t] || []).length, perM2: price / area };
     }).sort((a, b) => b.rate - a.rate);
 
     const reps = Object.entries(groupBy(contracts, 'sales_rep')).map(([r, cs]) => {
@@ -70,7 +84,21 @@
         cancel: cs.filter(c => c.status === '해지').length, amount: d.reduce((s, c) => s + (c.price_10k_krw || 0), 0) };
     }).map(r => ({ ...r, cancelRate: r.cancel / r.n })).sort((a, b) => b.cancelRate - a.cancelRate);
 
-    return { customers, consultations, contracts, units, valid, contractedCust, conv, doneAmount, done, cancelRate, sold,
+    // 매물 마스터 상태 vs 계약 데이터 대조
+    const validByUnit = groupBy(contracts.filter(c => c.status !== '해지'), 'unit_id');
+    const recon = {
+      notSoldButContract: units.filter(u => u.status !== '계약완료' && validUnits.has(u.unit_id)).length,
+      soldNoContract: units.filter(u => u.status === '계약완료' && !validUnits.has(u.unit_id)).length,
+      multiUnits: Object.values(validByUnit).filter(cs => cs.length > 1).length,
+      multiContracts: Object.values(validByUnit).filter(cs => cs.length > 1).reduce((a, cs) => a + cs.length, 0),
+      contractRate: validUnits.size / units.length,
+    };
+    // 상담 결과 '계약희망'이 한 번이라도 있었던 고객
+    const wished = new Set(consultations.filter(c => c.outcome === '계약희망').map(c => c.customer_id));
+    const priced = valid.filter(c => c.price_10k_krw);
+    const avgPrice = priced.reduce((a, c) => a + c.price_10k_krw, 0) / priced.length;
+
+    return { unitType, recon, wished, avgPrice, customers, consultations, contracts, units, valid, contractedCust, conv, doneAmount, done, cancelRate, sold,
       adSpend, adLeads, lead: segment('lead_source'), grade: segment('grade'), monthly, cpl, adPeriod, types, reps };
   }
 
@@ -217,7 +245,7 @@
       ['유효 계약', `${fmtInt(M.valid.length)}건`, `완료 ${fmtInt(M.done.length)} · 진행중 ${fmtInt(M.valid.length - M.done.length)}`],
       ['완료 계약 금액', fmtEok(M.doneAmount), `계약 ${fmtInt(M.done.length)}건 분양가 합계`],
       ['계약 해지율', fmtPct(M.cancelRate), `전체 계약 ${fmtInt(M.contracts.length)}건 중 해지 ${fmtInt(M.contracts.length - M.valid.length)}건`],
-      ['세대 분양률', fmtPct(M.sold / M.units.length), `${fmtInt(M.units.length)}세대 중 계약완료 ${fmtInt(M.sold)}세대`],
+      ['세대 분양률 (매물 마스터)', fmtPct(M.sold / M.units.length), `계약 데이터 기준 ${fmtPct(M.recon.contractRate)} — 불일치, 인사이트 2 참고`],
     ];
     $('kpi-tiles').replaceChildren(...tiles.map(([l, v, n]) => {
       const d = document.createElement('div'); d.className = 'card tile';
@@ -229,42 +257,65 @@
   }
 
   function renderInsights(M) {
-    const blog = M.lead.find(r => r.label === '블로그'), naver = M.lead.find(r => r.label === '광고(네이버)');
-    const blogCpl = M.cpl.find(r => r.label === '블로그'), portal = M.cpl.find(r => r.label === '포털검색광고');
-    const biggest = [...M.lead].sort((a, b) => b.n - a.n)[0];
-    const t59b = M.types.find(r => r.label === '59B'), avgSold = M.sold / M.units.length;
-    const typesSorted = [...M.types].sort((a, b) => a.rate - b.rate);
-    const perM2 = M.types.map(t => t.perM2);
-    const vip = M.grade.find(r => r.label === 'VIP'), newbie = M.grade.find(r => r.label === '신규');
-    const vvip = M.grade.find(r => r.label === 'VVIP');
     const pctChg = v => `${v > 0 ? '+' : ''}${(v * 100).toFixed(0)}%`;
-
+    const pp = v => `${(v * 100).toFixed(1)}%p`;
+    const rest = (rows, label) => rows.filter(r => r.label !== label).reduce((a, r) => ({ n: a.n + r.n, c: a.c + r.contracted }), { n: 0, c: 0 });
     const items = [];
-    if (blog && naver && blogCpl && portal) items.push({
-      title: '가장 많이 들어오는 블로그 고객이 계약은 덜 하고, 광고비는 오르고 있습니다',
-      find: `블로그는 ${biggest.label === '블로그' ? '고객이 가장 많은' : '주요'} 유입경로(${fmtInt(blog.n)}명)지만 계약 전환율이 ${fmtPct(blog.rate)}로 전체 평균 ${fmtPct(M.conv)}보다 낮습니다. 네이버 광고로 들어온 고객은 ${fmtPct(naver.rate)}입니다.`,
-      evidence: `블로그 리드당 비용: ${fmtWon(blogCpl.first)} → ${fmtWon(blogCpl.last)} (${pctChg(blogCpl.change)}). 같은 기간 포털검색광고는 ${fmtWon(portal.first)} → ${fmtWon(portal.last)} (${pctChg(portal.change)}).`,
-      action: '블로그 광고비 일부를 포털검색광고로 옮겨 2~3개월 시험하고, 블로그 유입 고객에게는 상담 예약 유도 문구·후속 연락을 강화해 전환율을 다시 비교합니다.',
+
+    // 1) 광고 채널 CPL
+    const blog = M.lead.find(r => r.label === '블로그');
+    const blogCpl = M.cpl.find(r => r.label === '블로그'), portal = M.cpl.find(r => r.label === '포털검색광고');
+    if (blog && blogCpl && portal) {
+      const o = rest(M.lead, '블로그'), p = pValue(blog.contracted, blog.n, o.c, o.n);
+      const monthlyBlog = blogCpl.lastSpend / 6, shift = monthlyBlog * 0.2;
+      const gain = shift / portal.last - shift / blogCpl.last;
+      items.push({
+        title: '블로그 광고비는 효율이 떨어지고, 포털검색광고는 좋아지고 있습니다',
+        chips: [['광고 집행 24개월 전수 데이터', 'strong'], [`블로그 고객 전환율 차이는 우연일 수 있음 (${fmtP(p)})`, 'weak']],
+        find: `리드 1건을 얻는 비용이 블로그는 ${fmtWon(blogCpl.first)} → ${fmtWon(blogCpl.last)}(${pctChg(blogCpl.change)})로 올랐고, 포털검색광고는 ${fmtWon(portal.first)} → ${fmtWon(portal.last)}(${pctChg(portal.change)})로 내렸습니다.`,
+        evidence: `비교 기간: ${M.adPeriod.first} vs ${M.adPeriod.last}. 블로그 유입 고객의 계약 전환율은 ${fmtPct(blog.rate)}(${fmtInt(blog.n)}명)로 나머지 고객 ${fmtPct(o.c / o.n)}보다 낮지만, 이 차이는 통계적으로 확실하지 않아 제안의 근거로는 리드당 비용만 사용했습니다.`,
+        action: `블로그 월 광고비의 20%(약 ${fmtInt(shift)}만원)를 포털검색광고로 옮겨 3개월 시험합니다.`,
+        impact: `마지막 6개월 리드당 비용 그대로라면 같은 예산으로 리드가 월 약 ${gain.toFixed(1)}건 더 생깁니다. 측정 지표: 채널별 월 리드당 비용, 리드→계약 전환율(3개월 후).`,
+      });
+    }
+
+    // 2) 매물 마스터 vs 계약 데이터 불일치
+    const R = M.recon, t59b = M.types.find(r => r.label === '59B'), masterRate = M.sold / M.units.length;
+    items.push({
+      title: '매물 마스터의 분양 상태가 실제 계약과 맞지 않아, 분양률로 판촉을 정하면 틀립니다',
+      chips: [[`매물 ${fmtInt(M.units.length)}세대 · 계약 ${fmtInt(M.contracts.length)}건 전수 대조`, 'strong']],
+      find: `매물 마스터에는 ‘계약완료’가 아닌데 유효 계약(완료·진행중)이 있는 세대가 ${fmtInt(R.notSoldButContract)}개입니다. 반대로 ${fmtInt(R.multiUnits)}개 세대에는 유효 계약이 2건 이상(${fmtInt(R.multiContracts)}건) 걸려 있습니다.`,
+      evidence: `분양률이 마스터 기준 ${fmtPct(masterRate)}, 계약 기준 ${fmtPct(R.contractRate)}로 ${pp(R.contractRate - masterRate)} 차이 납니다.${t59b ? ` 예: 59B는 마스터 기준 분양률이 ${fmtPct(t59b.rate)}로 가장 낮아 ‘안 팔리는 타입’으로 보이지만, 계약 데이터로는 ${t59b.n}세대 중 ${t59b.withValid}세대에 유효 계약이 있습니다.` : ''}`,
+      action: `① /admin의 ‘유효 계약이 여러 건인 세대’ 목록으로 이중 계약·해지 누락을 정리하고, ② 매물 상태를 계약 데이터에서 자동으로 갱신하도록 바꿉니다. 정리 전까지는 타입별 할인·판촉 결정에 마스터 분양률을 쓰지 않습니다.`,
+      impact: `이중 계약 세대 ${fmtInt(R.multiUnits)}개를 정리하지 않으면 잔여 세대 수와 분양률이 계속 잘못 보고됩니다. 측정 지표: 마스터-계약 불일치 세대 수(목표 0), 유효 계약 2건 이상 세대 수(목표 0).`,
     });
-    if (t59b) items.push({
-      title: '59B 타입만 유독 안 팔리지만, 가격 문제는 아닙니다',
-      find: `59B 분양률은 ${fmtPct(t59b.rate)}(${t59b.n}세대 중 ${t59b.sold}세대)로 7개 타입 중 ${typesSorted[0].label === '59B' ? '가장 낮고' : '낮은 편이며'}, 전체 평균 ${fmtPct(avgSold)}의 절반에 못 미칩니다.`,
-      evidence: `59B를 관심 타입으로 적은 고객은 ${fmtInt(t59b.interest)}명으로 다른 타입과 비슷합니다. ㎡당 분양가도 ${fmtInt(t59b.perM2)}만원으로 타입 간 차이가 작습니다(${fmtInt(Math.min(...perM2))}~${fmtInt(Math.max(...perM2))}만원).`,
-      action: `수요와 가격은 문제가 아니므로 59B의 동·층·향·구조 같은 상품 조건과 상담 시 노출 여부를 점검하고, 59B 관심 고객 ${fmtInt(t59b.interest)}명에게 타깃 안내(모델하우스 투어·조건 비교표)를 보냅니다.`,
-    });
-    if (vip && newbie) items.push({
-      title: 'VIP 고객의 계약 전환율이 신규 고객보다 낮습니다',
-      find: `VIP는 ${fmtInt(vip.n)}명으로 두 번째로 큰 등급인데 계약 전환율은 ${fmtPct(vip.rate)}로 평균(${fmtPct(M.conv)})보다 낮습니다. 신규 고객은 ${fmtPct(newbie.rate)}입니다.`,
-      evidence: `등급별 전환율: ${M.grade.map(g => `${g.label} ${fmtPct(g.rate)}`).join(' · ')}.${vvip ? ` VVIP(${fmtInt(vvip.n)}명)도 ${fmtPct(vvip.rate)}로 평균 아래입니다.` : ''}`,
-      action: 'VIP·VVIP 미계약 고객을 전담 담당자에게 배정해 우선 재상담하고, 등급 부여 기준이 실제 구매 의사를 반영하는지 다시 점검합니다.',
-    });
+
+    // 3) 등급·상담 결과가 계약을 예측하지 못함
+    const vip = M.grade.find(r => r.label === 'VIP'), newbie = M.grade.find(r => r.label === '신규');
+    if (vip && newbie) {
+      const o = rest(M.grade, 'VIP'), pVip = pValue(vip.contracted, vip.n, o.c, o.n);
+      const w = M.customers.filter(c => M.wished.has(c.customer_id)), nw = M.customers.filter(c => !M.wished.has(c.customer_id));
+      const wc = w.filter(c => M.contractedCust.has(c.customer_id)).length, nwc = nw.filter(c => M.contractedCust.has(c.customer_id)).length;
+      const pWish = pValue(wc, w.length, nwc, nw.length);
+      const vipLeft = vip.n - vip.contracted, toAvg = Math.max(0, Math.round(vip.n * M.conv) - vip.contracted);
+      items.push({
+        title: '고객 등급과 상담 결과 기록으로는 누가 계약할지 구분되지 않습니다',
+        chips: [[`고객 ${fmtInt(M.customers.length)}명 · 상담 ${fmtInt(M.consultations.length)}건`, 'strong'], [`VIP 전환율 차이는 우연일 수 있음 (${fmtP(pVip)})`, 'weak']],
+        find: `상담에서 한 번이라도 ‘계약희망’으로 기록된 고객의 계약 전환율은 ${fmtPct(wc / w.length)}(${fmtInt(w.length)}명)로, 그렇지 않은 고객 ${fmtPct(nwc / nw.length)}(${fmtInt(nw.length)}명)과 차이가 없습니다(${fmtP(pWish)}). VIP(${fmtPct(vip.rate)})는 오히려 신규(${fmtPct(newbie.rate)})보다 낮습니다.`,
+        evidence: `등급별 전환율: ${M.grade.map(g => `${g.label} ${fmtPct(g.rate)}`).join(' · ')}. 등급·상담 결과가 계약 가능성을 반영한다면 높은 등급, ‘계약희망’ 고객의 전환율이 뚜렷하게 높아야 합니다.`,
+        action: `VIP 미계약 고객 ${fmtInt(vipLeft)}명을 무작위로 반씩 나눠 절반에게만 전담 재상담을 3개월 진행하고 전환율을 비교합니다. 동시에 ‘계약희망’ 기록 기준(예: 청약 서류 요청 여부)을 정해 상담팀에 공유합니다.`,
+        impact: `VIP 전환율이 전체 평균(${fmtPct(M.conv)})까지 오르면 계약 약 ${fmtInt(toAvg)}건, 평균 계약가 ${fmtEok(M.avgPrice)} 기준 약 ${fmtEok(toAvg * M.avgPrice)}이 늘어납니다. 측정 지표: 실험군·대조군 계약 전환율.`,
+      });
+    }
 
     $('insights').replaceChildren(...items.map((it, i) => {
       const c = document.createElement('article'); c.className = 'card insight';
       const n = document.createElement('span'); n.className = 'num'; n.textContent = `인사이트 ${i + 1}`;
       const h = document.createElement('h3'); h.textContent = it.title;
-      c.append(n, h);
-      for (const [label, body, cls] of [['발견', it.find, ''], ['근거 데이터', it.evidence, ''], ['제안 액션', it.action, 'action']]) {
+      const meta = document.createElement('div'); meta.className = 'meta';
+      for (const [t, cls] of it.chips) { const ch = document.createElement('span'); ch.className = `chip ${cls}`; ch.textContent = `${cls === 'strong' ? '근거: ' : '참고: '}${t}`; meta.append(ch); }
+      c.append(n, h, meta);
+      for (const [label, body, cls] of [['발견', it.find, ''], ['근거 데이터', it.evidence, ''], ['제안 액션', it.action, 'action'], ['기대 효과 · 측정 지표', it.impact, 'impact']]) {
         const s = document.createElement('div'); s.className = `step ${cls}`;
         const l = document.createElement('span'); l.className = 'step-label'; l.textContent = label;
         const p = document.createElement('p'); p.textContent = body;
@@ -297,10 +348,15 @@
       tipFn: r => ({ title: r.label, rows: [{ value: fmtWon(r.first), name: '처음 6개월', color: cssVar('--series-1') }, { value: fmtWon(r.last), name: '마지막 6개월', color: cssVar('--series-2') }],
         extra: [`변화 ${r.change > 0 ? '+' : ''}${(r.change * 100).toFixed(0)}% · 24개월 리드 ${fmtInt(r.leads)}건`] }) });
 
-    hBarChart($('c-type'), { rows: M.types, series: [{ name: '분양률', value: r => r.rate }], max: pctMax(M.types.map(t => t.rate)) < 0.8 ? 0.8 : 1,
-      ref: { value: M.sold / M.units.length, label: '전체' }, fmt: v => fmtPct(v),
-      tipFn: r => ({ title: `${r.label} 타입`, rows: [{ value: fmtPct(r.rate), name: '분양률', color: cssVar('--series-1') }],
-        extra: [`${r.n}세대 중 계약완료 ${r.sold}세대`, `관심 고객 ${fmtInt(r.interest)}명 · ㎡당 ${fmtInt(r.perM2)}만원`] }) });
+    const tl = $('l-type'); tl.replaceChildren();
+    [['매물 마스터 ‘계약완료’', '--series-1'], ['유효 계약이 있는 세대', '--series-2']].forEach(([n, v]) => {
+      const s = document.createElement('span'); const i = document.createElement('i'); i.style.background = `var(${v})`;
+      s.append(i, document.createTextNode(n)); tl.append(s);
+    });
+    hBarChart($('c-type'), { rows: M.types, series: [{ name: '마스터 기준', value: r => r.rate }, { name: '계약 기준', value: r => r.validRate }], max: 1,
+      fmt: v => fmtPct(v),
+      tipFn: r => ({ title: `${r.label} 타입 (${r.n}세대)`, rows: [{ value: fmtPct(r.rate), name: `마스터 계약완료 ${r.sold}세대`, color: cssVar('--series-1') }, { value: fmtPct(r.validRate), name: `유효 계약 있음 ${r.withValid}세대`, color: cssVar('--series-2') }],
+        extra: [`차이 ${((r.validRate - r.rate) * 100).toFixed(0)}%p`] }) });
   }
 
   function renderTables(M) {
@@ -309,8 +365,8 @@
     table($('t-grade'), ['등급', '고객', '계약 고객', '전환율'], M.grade.map(r => [r.label, fmtInt(r.n), fmtInt(r.contracted), fmtPct(r.rate)]), [1, 2, 3]);
     table($('t-cpl'), ['채널', '처음 6개월', '마지막 6개월', '변화', '24개월 광고비', '24개월 리드'],
       M.cpl.map(r => [r.label, fmtWon(r.first), fmtWon(r.last), `${r.change > 0 ? '+' : ''}${(r.change * 100).toFixed(0)}%`, fmtEok(r.spend), fmtInt(r.leads)]), [1, 2, 3, 4, 5]);
-    table($('t-type'), ['타입', '세대', '계약완료', '분양률', '관심 고객', '㎡당 분양가(만원)'],
-      M.types.map(r => [r.label, fmtInt(r.n), fmtInt(r.sold), fmtPct(r.rate), fmtInt(r.interest), fmtInt(r.perM2)]), [1, 2, 3, 4, 5]);
+    table($('t-type'), ['타입', '세대', '마스터 계약완료', '마스터 분양률', '유효 계약 세대', '계약 기준 분양률'],
+      M.types.map(r => [r.label, fmtInt(r.n), fmtInt(r.sold), fmtPct(r.rate), fmtInt(r.withValid), fmtPct(r.validRate)]), [1, 2, 3, 4, 5]);
     const avg = M.cancelRate;
     table($('t-rep'), ['담당자', '계약', '완료', '진행중', '해지', '해지율', '완료 금액'],
       M.reps.map(r => [r.label, fmtInt(r.n), fmtInt(r.done), fmtInt(r.doing), fmtInt(r.cancel),

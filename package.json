@@ -1,0 +1,6 @@
+{
+  "name": "mission-crm-dashboard",
+  "private": true,
+  "type": "module",
+  "description": "Mission CRM 대시보드 — 정적 페이지 + Vercel middleware(/admin 비밀번호) + 관리자 API"
+}

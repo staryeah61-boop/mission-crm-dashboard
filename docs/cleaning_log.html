@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>데이터 정리 처리 로그 · Mission CRM</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="viz-root doc">
+    <header class="page-head">
+      <div><h1>데이터 정리 처리 로그</h1><p class="sub">원본 _raw 파일의 중복·표기 불일치·결측·이상치를 무엇을, 왜 고쳤는지 기록한 문서입니다. <a href="/docs/cleaning_log.md">원문(Markdown)</a></p></div>
+      <nav class="admin-nav"><a href="/">← 대시보드</a></nav>
+    </header>
+    <nav class="toc card" aria-label="목차"><strong>목차</strong><ol><li><a href="#s1">처리 원칙</a></li><li><a href="#s2">결과 요약</a></li><li><a href="#s3">1. customers_raw.csv (고객)</a></li><li><a href="#s4">2. consultations_raw.csv (상담 이력)</a></li><li><a href="#s5">3. contracts_raw.csv (계약 이력)</a></li><li><a href="#s6">4. 손대지 않았지만 확인이 필요한 사항</a></li><li><a href="#s7">5. 결과 파일 안내</a></li></ol></nav>
+    <article class="doc-body">
+<ul><li>작업일(기준일): 2026-12-20</li><li>실행 스크립트: <code>output/clean.js</code> (<code>node output/clean.js . output</code> 으로 재실행하면 같은 결과가 나옵니다)</li><li>원본 파일은 수정하지 않았고, 정리 결과는 모두 <code>output/</code> 폴더에 있습니다.</li><li>행 단위 변경 이력(어떤 레코드의 어떤 값이 무엇에서 무엇으로 바뀌었는지)은 <code>cleaning_log.csv</code>(4,727건)에 있습니다.</li></ul>
+<h2 id="s1">처리 원칙</h2>
+<ol><li><strong>삭제보다 표시</strong>: 이상치·결측은 행을 지우지 않고 값을 공란(NULL)으로 바꾸고 <code>quality_flags</code> 컬럼에 사유를 남겼습니다. 분석할 때 플래그로 걸러 쓸 수 있습니다.</li><li><strong>추정값으로 채우지 않음</strong>: 결측 전화·이메일·대출금액, 이상치 예산·상담시간을 평균 등으로 채우지 않았습니다. 지어낸 값이 지표를 왜곡하지 않게 하려는 것입니다.</li><li><strong>지운 행은 별도 파일로 보존</strong>: 중복 제거된 고객 행, 참조가 깨진 상담 행은 각각 별도 CSV로 남겨 되돌릴 수 있게 했습니다.</li><li><strong>표기 통일은 정규화 후 비교</strong>: 공백·대소문자·전화번호 포맷을 먼저 통일한 다음 중복을 판정했습니다.</li></ol>
+<h2 id="s2">결과 요약</h2>
+<div class="table-wrap"><table><thead><tr><th class="">테이블</th><th class="num">원본 행</th><th class="num">정리 후 행</th><th class="num">제외/병합 행</th><th class="">결과 파일</th></tr></thead><tbody><tr><td class="">customers</td><td class="num">648</td><td class="num">600</td><td class="num">48 (중복)</td><td class="">customers_clean.csv / customers_duplicates_removed.csv</td></tr><tr><td class="">consultations</td><td class="num">2500</td><td class="num">2346</td><td class="num">154 (참조 오류)</td><td class="">consultations_clean.csv / consultations_excluded.csv</td></tr><tr><td class="">contracts</td><td class="num">350</td><td class="num">350</td><td class="num">0</td><td class="">contracts_clean.csv</td></tr><tr><td class="">units</td><td class="num">220</td><td class="num">(변경 없음)</td><td class="num">—</td><td class="">원본 units.csv를 기준 테이블로 사용</td></tr></tbody></table></div>
+<h2 id="s3">1. customers_raw.csv (고객)</h2>
+<h3>중복</h3>
+<ul><li><code>customer_id</code>가 같은 행이 48쌍 있었습니다(3회 이상 중복된 ID는 없음).<ul><li><strong>완전 중복 26건</strong>: 원본부터 모든 값이 똑같은 행 20건, 이름 앞뒤 공백만 다른 행 6건(차이 컬럼: name)이라 한 행만 남기고 제거했습니다. 전화번호 포맷만 다른 중복은 없었습니다.</li><li><strong>부분 중복 22건</strong>: 전화번호가 <strong>서로 다른 번호</strong>였습니다(포맷 차이가 아니라 숫자가 다름). 어느 쪽이 최신인지 알 수 있는 정보가 없어 <strong>파일에서 먼저 나온 행을 유지</strong>하고, 버린 번호는 <code>customers_duplicates_removed.csv</code>에 남겼으며 유지한 행에 <code>phone_conflict_in_duplicate</code> 플래그를 달았습니다. → <strong>영업팀이 실제 번호를 확인해야 합니다.</strong></li></ul></li><li>전화번호가 같은데 ID가 다른 고객은 없었습니다.</li><li>이메일이 같은데 ID가 다른 고객이 12개 이메일(27명)에서 나왔습니다. 모두 <code>이름@example.com</code> 형태로, 이름·전화·가입일이 달라 <strong>동명이인으로 보고 병합하지 않았습니다</strong>(<code>email_shared</code> 플래그).</li></ul>
+<h3>표기 불일치</h3>
+<div class="table-wrap"><table><thead><tr><th class="">컬럼</th><th class="">처리</th></tr></thead><tbody><tr><td class="">name</td><td class="">앞뒤 공백 제거</td></tr><tr><td class="">phone</td><td class=""><code>01012345678</code>, <code>010.1234.5678</code>, <code>010-1234-5678</code> 3종 → <code>010-1234-5678</code></td></tr><tr><td class="">grade</td><td class=""><code>vip</code>·<code>Vip</code>·<code>VIP</code> → <code>VIP</code>, <code>일반 </code>·<code> 일반</code> → <code>일반</code> (VVIP는 별도 등급으로 유지)</td></tr><tr><td class="">lead_source</td><td class=""><code>Blog</code>·<code>블로그 </code> → <code>블로그</code> (<code>광고(네이버)</code>는 <code>광고</code>와 구분되는 하위 정보라 그대로 둠)</td></tr><tr><td class="">region</td><td class=""><code>경기도</code>·<code>Gyeonggi</code> → <code>경기</code>, <code>서울시</code>·<code>seoul</code>·<code>Seoul</code> → <code>서울</code>, <code>부산시</code>·<code>Busan</code> → <code>부산</code></td></tr><tr><td class="">signup_date</td><td class=""><code>YYYY/MM/DD</code>, <code>YYYYMMDD</code>, <code>MM-DD-YYYY</code> → <code>YYYY-MM-DD</code></td></tr></tbody></table></div>
+<blockquote><strong>날짜 판정 근거</strong>: <code>NN-NN-YYYY</code> 형식은 앞 두 자리가 12를 넘는 값이 0건, 가운데 두 자리가 12를 넘는 값이 여러 건(예: <code>12-14-2026</code>)이라 <code>MM-DD-YYYY</code>(월-일-연)로 판단했습니다. 세 파일 모두 같은 결과였습니다.</blockquote>
+<p>정리 후 분포</p>
+<ul><li>grade: 일반 254 · VIP 192 · 신규 84 · 관심고객 37 · VVIP 33</li><li>lead_source: 블로그 172 · 온라인전시관 78 · 광고(네이버) 66 · SNS 62 · 지인소개 59 · 광고 55 · 방문 54 · 전화문의 54</li><li>region: 경기 43 · 대구 41 · 충북 40 · 대전 40 · 제주 38 · 경남 37 · 인천 37 · 충남 37 · 전남 36 · 전북 34 · 울산 34 · 경북 34 · 강원 33 · 광주 32 · 부산 30 · 세종 29 · 서울 25</li></ul>
+<h3>결측</h3>
+<ul><li>phone 결측 35건, email 결측 35건 → 공란 유지, <code>phone_missing</code>/<code>email_missing</code> 플래그. (중복 병합 때 한쪽에만 값이 있으면 그 값으로 채웠습니다.)</li></ul>
+<h3>이상치</h3>
+<ul><li>budget_10k_krw 값이 <code>-1</code>, <code>999999</code>인 행은 실제 예산이 아니라 "미입력"을 뜻하는 코드로 보고 공란 처리했습니다(118건, <code>budget_outlier</code>). 나머지 예산은 35,000~120,000(만원) 사이의 정상 범위입니다.</li></ul>
+<h3>규칙별 처리 건수</h3>
+<div class="table-wrap"><table><thead><tr><th class="">규칙</th><th class="num">건수</th></tr></thead><tbody><tr><td class="">전화번호 포맷 통일(010-XXXX-XXXX)</td><td class="num">298</td></tr><tr><td class="">등급: 앞뒤 공백 제거</td><td class="num">99</td></tr><tr><td class="">등급: 표기 통일</td><td class="num">79</td></tr><tr><td class="">유입경로: 앞뒤 공백 제거</td><td class="num">77</td></tr><tr><td class="">예산 이상치(999999) → 공란(미입력 코드로 판단)</td><td class="num">67</td></tr><tr><td class="">날짜 포맷 통일(YYYY/MM/DD→YYYY-MM-DD)</td><td class="num">60</td></tr><tr><td class="">날짜 포맷 통일(YYYYMMDD→YYYY-MM-DD)</td><td class="num">58</td></tr><tr><td class="">날짜 포맷 통일(MM-DD-YYYY→YYYY-MM-DD)</td><td class="num">54</td></tr><tr><td class="">유입경로: 표기 통일</td><td class="num">53</td></tr><tr><td class="">예산 이상치(-1) → 공란(미입력 코드로 판단)</td><td class="num">51</td></tr><tr><td class="">지역: 표기 통일</td><td class="num">37</td></tr><tr><td class="">전화번호 결측 → 공란 유지, 플래그</td><td class="num">35</td></tr><tr><td class="">이메일 결측 → 공란 유지, 플래그</td><td class="num">35</td></tr><tr><td class="">다른 고객과 이메일 공유(동명이인 추정) → 병합하지 않고 플래그</td><td class="num">27</td></tr><tr><td class="">customer_id 중복 행 제거 - 완전 중복</td><td class="num">26</td></tr><tr><td class="">중복 병합: 값 충돌 → 첫 행 값 유지(삭제 값은 duplicates 파일에 보존)</td><td class="num">22</td></tr><tr><td class="">customer_id 중복 행 제거 - 부분 중복</td><td class="num">22</td></tr><tr><td class="">이름 앞뒤 공백 제거</td><td class="num">15</td></tr><tr><td class="">기준일(2026-12-20) 이후 날짜 → 값 유지, 플래그</td><td class="num">3</td></tr></tbody></table></div>
+<h3>quality_flags 분포 (정리 후 600행 기준)</h3>
+<div class="table-wrap"><table><thead><tr><th class="">플래그</th><th class="num">행 수</th></tr></thead><tbody><tr><td class=""><code>budget_outlier</code></td><td class="num">118</td></tr><tr><td class=""><code>phone_missing</code></td><td class="num">35</td></tr><tr><td class=""><code>email_missing</code></td><td class="num">35</td></tr><tr><td class=""><code>email_shared</code></td><td class="num">27</td></tr><tr><td class=""><code>phone_conflict_in_duplicate</code></td><td class="num">22</td></tr><tr><td class=""><code>signup_date_future</code></td><td class="num">3</td></tr></tbody></table></div>
+<h2 id="s4">2. consultations_raw.csv (상담 이력)</h2>
+<h3>표기 불일치</h3>
+<div class="table-wrap"><table><thead><tr><th class="">컬럼</th><th class="">처리</th></tr></thead><tbody><tr><td class="">channel</td><td class=""><code>phone</code>·<code>Phone</code>·<code>전화 </code> → <code>전화</code>, <code>방문상담</code> → <code>방문</code></td></tr><tr><td class="">outcome</td><td class=""><code>계약희망 </code> → <code>계약희망</code> (뒤 공백 제거)</td></tr><tr><td class="">consult_date</td><td class="">날짜 4종 혼재 → <code>YYYY-MM-DD</code></td></tr></tbody></table></div>
+<p>정리 후 분포</p>
+<ul><li>channel: 전화 1200 · 방문 569 · SNS 304 · 온라인 273</li><li>outcome: 계약희망 918 · 재상담예정 489 · 보류 480 · 거절 459</li></ul>
+<h3>이상치</h3>
+<ul><li>duration_min이 <code>-5</code>(음수), <code>0</code>, <code>240</code>인 행 → 공란, <code>duration_outlier</code> 플래그. 정상값은 10~90분입니다. 240분은 다른 값들(최대 90분)과 동떨어진 일정한 값이 다수 반복돼 입력 오류/기본값으로 판단했습니다.</li><li>정리 후 테이블 기준 674행(제외 행 포함 원본 전체 718행).</li></ul>
+<h3>참조 무결성 (존재하지 않는 ID)</h3>
+<ul><li>고객 명단에 없는 customer_id(<code>C99xxx</code> 형태) 또는 매물 마스터에 없는 unit_id(<code>U99xx</code> 형태)를 가진 상담 154건을 <strong>본 테이블에서 빼서</strong> <code>consultations_excluded.csv</code>로 분리했습니다(사유 컬럼 <code>exclude_reason</code> 포함).<ul><li>customer_id 미존재 74건, unit_id 미존재 83건 (둘 다인 행 3건)</li><li>이유: DB에 외래키(FK)로 적재하면 이 행들은 적재 오류가 나고, 대시보드 조인 시 고객·매물 정보가 비어 집계를 왜곡합니다.</li></ul></li></ul>
+<h3>결측</h3>
+<ul><li>notes(상담 메모) 공란 185건 → 메모는 선택 입력 항목이라 공란 유지, <code>notes_missing</code> 플래그만 표시.</li></ul>
+<h3>규칙별 처리 건수</h3>
+<div class="table-wrap"><table><thead><tr><th class="">규칙</th><th class="num">건수</th></tr></thead><tbody><tr><td class="">채널: 표기 통일</td><td class="num">953</td></tr><tr><td class="">상담결과: 앞뒤 공백 제거</td><td class="num">501</td></tr><tr><td class="">채널: 앞뒤 공백 제거</td><td class="num">335</td></tr><tr><td class="">상담시간 이상치(0분) → 공란</td><td class="num">251</td></tr><tr><td class="">상담시간 이상치(-5분) → 공란</td><td class="num">242</td></tr><tr><td class="">상담시간 이상치(240분) → 공란</td><td class="num">225</td></tr><tr><td class="">날짜 포맷 통일(MM-DD-YYYY→YYYY-MM-DD)</td><td class="num">214</td></tr><tr><td class="">날짜 포맷 통일(YYYY/MM/DD→YYYY-MM-DD)</td><td class="num">212</td></tr><tr><td class="">날짜 포맷 통일(YYYYMMDD→YYYY-MM-DD)</td><td class="num">211</td></tr><tr><td class="">상담 메모(notes) 결측 → 공란 유지, 플래그</td><td class="num">185</td></tr><tr><td class="">참조 무결성 위반(unit_id 미존재) → 본 테이블에서 제외, excluded 파일로 분리</td><td class="num">80</td></tr><tr><td class="">참조 무결성 위반(customer_id 미존재) → 본 테이블에서 제외, excluded 파일로 분리</td><td class="num">71</td></tr><tr><td class="">기준일(2026-12-20) 이후 날짜 → 값 유지, 플래그</td><td class="num">26</td></tr><tr><td class="">참조 무결성 위반(customer_id 미존재+unit_id 미존재) → 본 테이블에서 제외, excluded 파일로 분리</td><td class="num">3</td></tr></tbody></table></div>
+<h3>quality_flags 분포 (정리 후 2346행 기준)</h3>
+<div class="table-wrap"><table><thead><tr><th class="">플래그</th><th class="num">행 수</th></tr></thead><tbody><tr><td class=""><code>duration_outlier</code></td><td class="num">674</td></tr><tr><td class=""><code>notes_missing</code></td><td class="num">185</td></tr><tr><td class=""><code>consult_date_future</code></td><td class="num">23</td></tr></tbody></table></div>
+<h2 id="s5">3. contracts_raw.csv (계약 이력)</h2>
+<h3>표기 불일치</h3>
+<div class="table-wrap"><table><thead><tr><th class="">컬럼</th><th class="">처리</th></tr></thead><tbody><tr><td class="">status</td><td class=""><code>Completed</code>·<code>complete</code>·<code>완료 </code> → <code>완료</code></td></tr><tr><td class="">contract_date</td><td class="">날짜 4종 혼재 → <code>YYYY-MM-DD</code></td></tr></tbody></table></div>
+<p>정리 후 분포: status: 완료 218 · 진행중 94 · 해지 38</p>
+<h3>이상치</h3>
+<ul><li>분양가(price_10k_krw) 0원 4건: 같은 행의 계약금·대출금도 모두 0이라 금액 전체가 미입력된 것으로 판단 → 금액 3개 컬럼 공란, <code>price_zero_outlier</code> 플래그. 계약 자체(고객·세대·날짜·상태)는 유효해 행은 유지했습니다.</li><li>그 외 금액은 정상 범위입니다: 계약금은 분양가의 10~20%, 대출금은 55~89%, 계약금+대출금이 분양가를 넘는 행 0건.</li></ul>
+<h3>결측</h3>
+<ul><li>대출금액(loan_amount_10k_krw) 결측 40건(분양가 0원 행 제외, 전체의 약 11%) → <strong>0으로 채우지 않고 공란 유지</strong>, <code>loan_missing</code> 플래그. "대출 없음"과 "미입력"을 구분할 수 없어, 0으로 채우면 평균 대출금이 실제보다 낮아집니다.</li></ul>
+<h3>참조 무결성</h3>
+<ul><li>계약의 customer_id·unit_id는 모두 고객 명단·매물 마스터에 존재합니다(위반 0건).</li></ul>
+<h3>규칙별 처리 건수</h3>
+<div class="table-wrap"><table><thead><tr><th class="">규칙</th><th class="num">건수</th></tr></thead><tbody><tr><td class="">계약상태: 표기 통일</td><td class="num">81</td></tr><tr><td class="">계약상태: 앞뒤 공백 제거</td><td class="num">52</td></tr><tr><td class="">날짜 포맷 통일(YYYYMMDD→YYYY-MM-DD)</td><td class="num">42</td></tr><tr><td class="">대출금액 결측 → 공란 유지(대출 없음인지 미입력인지 구분 불가, 0으로 대체하지 않음)</td><td class="num">40</td></tr><tr><td class="">날짜 포맷 통일(MM-DD-YYYY→YYYY-MM-DD)</td><td class="num">28</td></tr><tr><td class="">날짜 포맷 통일(YYYY/MM/DD→YYYY-MM-DD)</td><td class="num">26</td></tr><tr><td class="">분양가 0원 이상치 행 → 금액 3개 컬럼 공란</td><td class="num">11</td></tr><tr><td class="">기준일(2026-12-20) 이후 날짜 → 값 유지, 플래그</td><td class="num">3</td></tr><tr><td class="">동일 고객·세대 계약 복수 → 계약 ID가 달라 유지, 플래그</td><td class="num">2</td></tr></tbody></table></div>
+<h3>quality_flags 분포 (350행 기준)</h3>
+<div class="table-wrap"><table><thead><tr><th class="">플래그</th><th class="num">행 수</th></tr></thead><tbody><tr><td class=""><code>unit_multiple_active_contracts</code></td><td class="num">182</td></tr><tr><td class=""><code>loan_missing</code></td><td class="num">40</td></tr><tr><td class=""><code>price_zero_outlier</code></td><td class="num">4</td></tr><tr><td class=""><code>contract_date_future</code></td><td class="num">3</td></tr><tr><td class=""><code>same_customer_unit_multiple</code></td><td class="num">2</td></tr></tbody></table></div>
+<h2 id="s6">4. 손대지 않았지만 확인이 필요한 사항</h2>
+<p>정리 규칙으로 판단하기 어려워 값은 그대로 두고 기록만 남긴 항목입니다.</p>
+<ol><li><strong>기준일 이후(미래) 날짜</strong>: 가입일 3건, 상담일 23건(정리 후 테이블 기준), 계약일 3건이 2026-12-20 이후입니다(최대 2026-12-28). 예약·예정 건일 수 있어 값은 두고 <code>*_future</code> 플래그만 달았습니다.</li><li><strong>한 세대에 유효 계약(완료·진행중)이 여러 건</strong>: 79개 세대(<code>unit_multiple_active_contracts</code> 플래그, 182행). 실제로는 한 세대에 한 계약만 유효해야 하므로, 세대 단위 집계를 할 때는 최신 계약만 쓰는 등 기준이 필요합니다.</li><li><strong>동일 고객·동일 세대 계약 복수</strong>: 1건(K00202/K00315). 계약 ID가 달라 재계약일 수 있어 유지했습니다.</li><li><strong>계약 분양가와 매물 마스터 가격의 단위 차이</strong>: contracts의 분양가는 매물(units) 가격의 3~30%(중앙값 10%) 수준입니다. 두 테이블의 금액 기준(단위 또는 의미)이 다를 수 있으니 두 가격을 서로 비교하는 지표는 만들지 않는 것이 안전합니다.</li><li><strong>units.csv 상태와 계약 이력 불일치 가능성</strong>: units의 <code>status</code>(미계약/계약완료/보류/예약)는 계약 이력과 별도로 관리된 값입니다. 이번 정리에서는 units를 수정하지 않았습니다.</li></ol>
+<h2 id="s7">5. 결과 파일 안내</h2>
+<div class="table-wrap"><table><thead><tr><th class="">파일</th><th class="">내용</th></tr></thead><tbody><tr><td class="">customers_clean.csv</td><td class="">정리된 고객 600명 (+ quality_flags)</td></tr><tr><td class="">customers_duplicates_removed.csv</td><td class="">제거된 중복 고객 행 48건 (+ dup_type: 완전/부분 중복과 차이 컬럼)</td></tr><tr><td class="">consultations_clean.csv</td><td class="">정리된 상담 2346건 (+ quality_flags)</td></tr><tr><td class="">consultations_excluded.csv</td><td class="">참조 오류로 제외한 상담 154건 (+ exclude_reason)</td></tr><tr><td class="">contracts_clean.csv</td><td class="">정리된 계약 350건 (+ quality_flags)</td></tr><tr><td class="">cleaning_log.csv</td><td class="">행·컬럼 단위 변경 이력 4,727건 (table, record_id, column, before, after, rule)</td></tr><tr><td class="">cleaning_log.md</td><td class="">이 문서</td></tr><tr><td class="">clean.js</td><td class="">정리 스크립트 (Node.js)</td></tr></tbody></table></div>
+<p>모든 CSV는 UTF-8(BOM 포함)으로 저장해 엑셀에서 바로 열어도 한글이 깨지지 않습니다. 금액 단위는 원본과 같이 만원(10k KRW)입니다.</p>
+    </article>
+  </div>
+</body>
+</html>

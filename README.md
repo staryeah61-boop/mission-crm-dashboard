@@ -3,25 +3,39 @@
 분양 고객·상담·계약·광고 데이터를 Supabase에서 실시간으로 불러와 보여 주는 대시보드입니다.
 모든 데이터는 실습용 **100% 합성(가상) 데이터**입니다.
 
+- 대시보드: https://mission-crm-dashboard.vercel.app
+- 관리자 페이지: https://mission-crm-dashboard.vercel.app/admin (비밀번호 필요)
+- 데이터 정리 로그: https://mission-crm-dashboard.vercel.app/docs/cleaning_log.html
+
 ## 구성
 
 - **핵심 지표**: 고객 계약 전환율, 고객 수, 상담 건수, 유효 계약, 완료 계약 금액, 해지율, 세대 분양률
-- **인사이트 3개**: 각각 발견 → 근거 데이터 → 제안 액션
-- **시각화**: 월별 상담·계약 추이, 유입경로별 계약 전환율, 광고 채널별 리드당 비용 변화, 세대 타입별 분양률, 고객 등급별 계약 전환율, 영업 담당자별 계약 현황 표
+- **인사이트 3개**: 발견 → 근거 데이터 → 제안 액션 → 기대 효과·측정 지표. 비율 차이는 두 비율 검정(p값)으로 우연일 가능성을 함께 표시
+- **시각화 6개**: 월별 상담·계약 추이(선), 유입경로별 계약 전환율(막대), 광고 채널별 리드당 비용 변화(묶음 막대), 세대 타입별 분양률 마스터 vs 계약(묶음 막대), 고객 등급별 계약 전환율(막대), 영업 담당자별 계약 현황(표)
+- **데이터 정리 요약**: 정리 전후 행 수와 처리 건수
+- **/admin**: 고객 연락처 검색, 전화번호가 다른 중복 고객, 유효 계약이 여러 건인 세대, 미래 날짜·0원·공유 이메일, 집계에서 제외한 상담
 
-## 데이터 흐름
+## 데이터 흐름과 보안
 
 1. 원본 `_raw` CSV의 중복·표기 불일치·결측·이상치 정리 → [처리 로그](docs/cleaning_log.md)
-2. 정리된 데이터를 Supabase(PostgreSQL) 테이블 6개에 적재 (RLS 켜짐, 공개 키는 읽기 전용)
-3. 이 페이지가 Supabase REST API로 데이터를 읽어 브라우저에서 지표·차트를 계산
+2. 정리된 데이터를 Supabase(PostgreSQL) 테이블 7개에 적재 (RLS 켜짐)
+3. 공개 페이지는 공개(publishable) 키로 **개인정보가 아닌 칸만** 읽습니다. 고객 이름·전화·이메일과 중복 제거 행은 공개 키로 읽을 수 없게 칸 단위 권한을 막았습니다.
+4. `/admin`은 `middleware.js`가 비밀번호(`ADMIN_PASSWORD`)를 확인하고 서명된 쿠키를 발급합니다. 개인정보는 서버 함수 `api/admin-data.js`가 `SUPABASE_SECRET_KEY`로만 읽습니다. 두 값은 Vercel 환경변수에만 있고 코드에는 없습니다.
 
 ## 파일
 
 | 파일 | 내용 |
 |---|---|
-| `index.html` | 페이지 구조 |
-| `style.css` | 디자인 (라이트·다크 모드) |
-| `app.js` | 데이터 불러오기, 지표 계산, 차트(SVG) 그리기 — 외부 라이브러리 없음 |
+| `index.html`, `style.css`, `app.js` | 공개 대시보드 (외부 라이브러리 없이 SVG로 차트를 그림) |
 | `config.js` | Supabase 주소와 공개(publishable) 키 |
+| `middleware.js` | `/admin`·관리자 API 비밀번호 잠금 |
+| `api/admin-data.js` | 관리자 데이터 API (서버에서 secret 키 사용) |
+| `admin/` | 관리자 페이지 |
+| `docs/cleaning_log.md`, `docs/cleaning_log.html` | 데이터 정리 로그 (html은 `node tools/build_log.mjs`로 생성) |
 
-빌드 과정이 없는 정적 사이트라 Vercel에 그대로 배포됩니다.
+## Vercel 환경변수
+
+| 이름 | 값 |
+|---|---|
+| `ADMIN_PASSWORD` | 관리자 비밀번호 |
+| `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys의 secret 키 (`sb_secret_...`) |
