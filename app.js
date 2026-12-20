@@ -1,4 +1,4 @@
-// Mission CRM 대시보드 — Supabase REST에서 데이터를 읽어 지표·차트·인사이트를 그립니다. (외부 라이브러리 없음)
+// 분양 CRM 인사이트 리포트 — Supabase REST에서 데이터를 읽어 지표·차트·인사이트를 그립니다. (외부 라이브러리 없음)
 (function () {
   'use strict';
   const CFG = window.DASHBOARD_CONFIG;
