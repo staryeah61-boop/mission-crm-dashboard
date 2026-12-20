@@ -35,8 +35,11 @@ export default async function handler(req, res) {
   if (!password || readCookie(req.headers.cookie, 'mcrm_admin') !== await sessionToken(password)) {
     return res.status(401).json({ error: 'unauthorized' });
   }
-  const key = process.env.SUPABASE_SECRET_KEY;
+  const key = (process.env.SUPABASE_SECRET_KEY || '').trim();
   if (!key) return res.status(503).json({ error: 'SUPABASE_SECRET_KEY 환경변수가 설정되지 않았습니다.' });
+  if (!/^sb_secret_[\x21-\x7e]+$/.test(key)) {
+    return res.status(503).json({ error: 'SUPABASE_SECRET_KEY 값 형식이 올바르지 않습니다. Supabase API Keys 화면에서 sb_secret_로 시작하는 키를 복사 버튼으로 다시 복사해 붙여넣어 주세요. (한글·공백이 섞이면 안 됩니다)' });
+  }
   try {
     const [customers, duplicates, excluded, contracts, futureConsults] = await Promise.all([
       fetchAll(key, 'customers', 'select=*&order=customer_id'),
