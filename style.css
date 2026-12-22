@@ -270,14 +270,17 @@ section, footer { scroll-margin-top: 70px; }
 .chart .bar-group path { transform-box: fill-box; transform-origin: 0 50%; transition: transform 1s cubic-bezier(.2,.8,.2,1), opacity .2s; transition-delay: calc(var(--i, 0) * 70ms + 150ms); }
 .reveal:not(.in) .chart .bar-group path { transform: scaleX(0); }
 .chart .line-1 { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1.6s ease .2s; }
-.reveal:not(.in) .chart .line-1, .reveal:not(.in) .spark .line-1 { stroke-dashoffset: 1; }
-.spark .line-1 { stroke-dasharray: 1; transition: stroke-dashoffset 1.4s ease .3s; }
+.reveal:not(.in) .chart .line-1 { stroke-dashoffset: 1; }
+/* 가로로 늘어나는 그래프라 점선 방식 대신 왼쪽부터 드러내기 */
+.spark { clip-path: inset(-4px -2px -4px -2px); transition: clip-path 1.4s ease .3s; }
+.reveal:not(.in) .spark { clip-path: inset(-4px 100% -4px -2px); }
 .chart .area-1, .chart .value, .chart .ref-label, .chart .ref-line, .chart .dot-1 { transition: opacity .6s ease 1s; }
 .reveal:not(.in) .chart .area-1, .reveal:not(.in) .chart .value, .reveal:not(.in) .chart .ref-label, .reveal:not(.in) .chart .ref-line, .reveal:not(.in) .chart .dot-1 { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .reveal, .reveal * { transition: none !important; }
   .reveal { opacity: 1; transform: none; }
   .reveal:not(.in) .chart .bar-group path { transform: none; }
+  .reveal:not(.in) .spark { clip-path: none; }
   .live-dot { animation: none; }
 }
 @media (max-width: 560px) {
